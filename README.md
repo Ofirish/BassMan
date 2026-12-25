@@ -1,1 +1,15 @@
 # BassMan
+
+A bass practice game that scores real playing through the tablet's microphone. No account, no server, no analytics.
+
+**Phase 1a (v0.2.0): the mic test page.** It checks whether the tablet hears a bass well enough to score it fairly. The game itself comes after those results.
+
+| File | What it is |
+| --- | --- |
+| `mic-test.html`, `mic-test.js` | The test page, with a bass tuner |
+| `coach.js` | The listening coach. The note detector started as a copy of the one in Ofirish/GigApp; changes are marked `BassMan:` |
+| `tests/run.js` | Coach tests on a simulated bass: `node tests/run.js` |
+| `tests/browser.py` | The whole page in Chrome with a robot player (needs Playwright) |
+| `fonts/` | Anton and Barlow, SIL Open Font License |
+
+Never commit band songs, `songs.json` or paid exercise content: this repo is public.

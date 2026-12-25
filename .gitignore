@@ -1,0 +1,6 @@
+songs.json
+songs.enc
+*.pdf
+bassman-mictest-*
+node_modules/
+__pycache__/
