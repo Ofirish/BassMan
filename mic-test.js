@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -119,10 +119,10 @@ function scheduleClicks(times, accentEvery) {
 function killClicks() { if (clickGain) clickGain.disconnect(); clickGain = null; }
 
 /* ---- running a test ---- */
-let run = null, lock = null;
+let run = null, lock = null, practising = false;
 class Stopped extends Error {}
 const sleep = (ms) => new Promise((res, rej) => { const r = run, id = setTimeout(res, ms); r.cancel.push(() => { clearTimeout(id); rej(new Stopped()); }); });
-async function keepAwake() { try { if ((run || tuner) && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) { /* not available */ } }
+async function keepAwake() { try { if ((run || tuner || practising) && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) { /* not available */ } }
 function stopRun(why) { if (!run || run.over) return; run.over = true; run.why = why || ""; run.cancel.splice(0).forEach((f) => f()); }
 
 async function start(test) {
@@ -131,7 +131,7 @@ async function start(test) {
   const s = setup();
   run = { test, cancel: [], over: false, why: "" };
   const a = { id: `${Date.now().toString(36)}-${session}`, test: test.id, key: test.key(s), setup: s.id, at: new Date().toISOString(), session, version: VERSION };
-  $("home").inert = true; $("res").hidden = true; $("run").hidden = false;
+  $("page").inert = true; $("res").hidden = true; $("run").hidden = false;
   $("run").classList.toggle("steady", test.kind === "steady");
   $("rTitle").textContent = `${test.name} (${s.name.toLowerCase()})`;
   $("rBtns").hidden = test.kind !== "prompt"; $("rGrid").hidden = test.kind !== "steady";
@@ -153,7 +153,7 @@ async function start(test) {
   if (!a.stopped || a.items) store.attempts.push(a);
   const saved = persist();
   $("run").hidden = true;
-  if (a.stopped) { $("home").inert = false; $("expMsg").textContent = why; drawHome(); if (why) alertLine(why); return; }
+  if (a.stopped) { $("page").inert = false; $("expMsg").textContent = why; drawHome(); if (why) alertLine(why); return; }
   showResult(test, a);
   if (!saved) $("sNote").textContent += " This browser could not store the result, so save the results file before closing the page.";
 }
@@ -309,7 +309,7 @@ function showResult(test, a) {
   (next ? $("sNext") : $("sDone")).focus();
   drawHome();
 }
-$("sDone").onclick = () => { $("res").hidden = true; $("home").inert = false; drawHome(); };
+$("sDone").onclick = () => { $("res").hidden = true; $("page").inert = false; drawHome(); };
 $("rStop").onclick = () => stopRun("");
 
 function drawHome() {
@@ -356,7 +356,7 @@ async function tunerOpen() {
   if (!coach) await micStart();
   if (!coach) return;
   tuner = { locked: null, done: new Set(), hits: [], good: 0, quiet: 0, timer: 0 };
-  $("home").inert = true; $("tune").hidden = false;
+  $("page").inert = true; $("tune").hidden = false;
   tunerIdle(); drawPegs(null);
   tuner.timer = setInterval(tunerTick, 80);
   keepAwake(); $("uClose").focus();
@@ -365,7 +365,7 @@ function tunerClose() {
   if (!tuner) return;
   clearInterval(tuner.timer); tuner = null;
   if (lock) { lock.release().catch(() => {}); lock = null; }
-  $("tune").hidden = true; $("home").inert = false; $("tuneBtn").focus();
+  $("tune").hidden = true; $("page").inert = false; $("tuneBtn").focus();
 }
 function tunerIdle() {
   const all = tuner.done.size === 4, s = tuner.locked === null ? "" : C.STRINGS[tuner.locked].name;
@@ -457,6 +457,6 @@ addEventListener("appinstalled", () => { $("install").hidden = true; });
 $("install").onclick = async () => { if (!installAsk) return; installAsk.prompt(); await installAsk.userChoice; installAsk = null; $("install").hidden = true; };
 
 $("micBtn").onclick = micStart;
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopRun("The test stopped because the page was hidden."); else if (tuner) keepAwake(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopRun("The test stopped because the page was hidden."); else if (tuner || practising) keepAwake(); });
 $("ver").textContent = "v" + VERSION;
 drawHome();

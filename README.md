@@ -2,11 +2,13 @@
 
 A bass practice game that scores real playing through the tablet's microphone. No account, no server, no analytics.
 
-**Phase 1a (v0.3.0): the mic test page.** It checks whether the tablet hears a bass well enough to score it fairly. The game itself comes after those results.
+**v0.4.0: mic calibration (Phase 1a), a tuner and silent practice.** Calibration checks whether the tablet hears a bass well enough to score it fairly. Scoring and medals come after those results.
 
 | File | What it is |
 | --- | --- |
-| `mic-test.html`, `mic-test.js` | The test page, with a bass tuner |
+| `index.html` | The whole app on one page, so full screen survives moving around |
+| `mic-test.js` | Mic calibration and the tuner (`mic-test.html` only redirects) |
+| `app.js` | Practice pages, settings, full screen, history log and backups |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installing and offline use. Raise the version in `sw.js` and `mic-test.js` together |
 | `coach.js` | The listening coach. The note detector started as a copy of the one in Ofirish/GigApp; changes are marked `BassMan:` |
 | `tests/run.js` | Coach tests on a simulated bass: `node tests/run.js` |

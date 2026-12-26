@@ -10,12 +10,12 @@ def ck(n, ok, i=""):
     print(("ok   " if ok else "FAIL ") + n, i); ok or bad.append(n)
 with sync_playwright() as p:
     b = p.chromium.launch(); c = b.new_context(viewport={"width": 1280, "height": 800}); pg = c.new_page()
-    pg.goto(U + "mic-test.html"); pg.evaluate("caches.open('bass-gig-guide-v29').then(()=>1)"); pg.evaluate("navigator.serviceWorker.ready.then(()=>1)"); pg.wait_for_timeout(800)
+    pg.goto(U); pg.evaluate("caches.open('bass-gig-guide-v29').then(()=>1)"); pg.evaluate("navigator.serviceWorker.ready.then(()=>1)"); pg.wait_for_timeout(800)
     cdp = c.new_cdp_session(pg); e = [x for x in cdp.send("Page.getInstallabilityErrors")["installabilityErrors"] if x["errorId"] != "in-incognito"]; ck("installable", not e, str(e))
     m = cdp.send("Page.getAppManifest"); ck("manifest has no errors", not m["errors"], str(m["errors"]))
     ck("guide's cache untouched", "bass-gig-guide-v29" in pg.evaluate("caches.keys()"))
     pg.evaluate("caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('bassman-')).map(x=>caches.delete(x))))"); pg.reload(); pg.wait_for_timeout(1200)
-    c.set_offline(True); srv.shutdown(); srv.server_close(); pg.goto(U); pg.wait_for_url("**/mic-test.html"); pg.wait_for_timeout(500)
+    c.set_offline(True); srv.shutdown(); srv.server_close(); pg.goto(U); pg.wait_for_timeout(500)
     ck("opens offline after its cache was wiped", pg.locator("#tests li").count() == 7 and pg.evaluate("document.fonts.check('20px Anton')"), pg.inner_text("#ver"))
     pg.evaluate("document.getElementById('install').hidden=false")
     for w, h in ((1280, 800), (844, 390), (390, 844), (800, 1280)):

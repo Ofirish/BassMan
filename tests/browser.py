@@ -39,7 +39,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
     pg = b.new_context(viewport={"width": 1280, "height": 800}, accept_downloads=True).new_page()
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: m.type == "error" and errs.append(m.text))
-    pg.add_init_script(ROBOT); pg.goto(URL); pg.wait_for_url("**/mic-test.html"); pg.wait_for_timeout(400)
+    pg.add_init_script(ROBOT); pg.goto(URL + "mic-test.html"); pg.wait_for_url("**/#mic"); pg.wait_for_timeout(400)
     pg.screenshot(path=str(shots / "start.png"))
     pg.click("#micBtn"); pg.wait_for_selector("#micOn:not([hidden])")
     pg.evaluate("__pluck(33, __ctx.currentTime + .1, 1.5)"); pg.wait_for_timeout(700)
