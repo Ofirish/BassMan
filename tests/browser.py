@@ -26,9 +26,9 @@ ROBOT = """
   window.__robot = (mistake) => { let step = "", from = ""; const S = [28,31,33,35,38,40,43,45,47,45,43,40,38,35,33,31];
     window.__timer = setInterval(() => { const run = document.getElementById("run"); if (!run || run.hidden) return;
       const b = document.getElementById("rBig"), g = document.getElementById("rGrid"), c = window.__ctx;
-      if (!g.hidden && g.dataset.start && g.dataset.start !== from) { from = g.dataset.start; const beat = +g.dataset.beat;
+      const timed = document.getElementById("rBtns").hidden; if (timed && g.dataset.start && g.dataset.start !== from) { from = g.dataset.start; const beat = +g.dataset.beat;
         for (let i = 0; i < 32; i++) window.__pluck(S[i % 16] + (mistake && i === 5 ? 1 : 0), +from + i * beat + .01, beat * .9); }
-      if (g.hidden && b.dataset.step !== step && document.getElementById("rBtns").hidden === false) { step = b.dataset.step; const m = +b.dataset.play; window.__pluck(mistake && step.startsWith("3-") ? m + 1 : m, c.currentTime + .25, .8); }
+      if (!timed && b.dataset.step !== step && document.getElementById("rBtns").hidden === false) { step = b.dataset.step; const m = +b.dataset.play; window.__pluck(mistake && step.startsWith("3-") ? m + 1 : m, c.currentTime + .25, .8); }
     }, 40); };
 })();
 """
@@ -58,6 +58,9 @@ with sync_playwright() as p:
     pg.click("#uClose"); check("tuner closes", not pg.is_visible("#tune"))
     if "--tuner" in sys.argv: check("no page errors", not errs, str(errs)); print("FAILED", fails); sys.exit(bool(fails))
     pg.evaluate("__robot(true)")
+    pg.evaluate("""() => { window.__bad = []; setInterval(() => { const g = document.getElementById("rGrid"), run = document.getElementById("run"); if (run.hidden || !g.children.length) return;
+      const now = g.querySelector(".now"), big = document.getElementById("rBig").textContent, w = document.querySelector("#rWhere b") || document.getElementById("rWhere"); if (!now || !/^[A-G]/.test(big)) return;
+      const midi = STR[now.dataset.s][1] + +now.dataset.f; if (C.noteName(midi) !== big || where({ string: STR[now.dataset.s][0], fret: +now.dataset.f }) !== w.textContent) window.__bad.push([big, w.textContent, C.noteName(midi)]); }, 30); }""")
     def go(t, wait=120, shot=None, at=0):
         pg.click(f"[data-test={t}]")
         if shot:
@@ -79,6 +82,7 @@ with sync_playwright() as p:
     r = go("wrong"); check("wrong notes", "of 10 caught" in r and r.startswith("P"), r)
     r = go("steady100", shot="steady", at=8500); check("100 BPM, robot plays 1 wrong", "31 of 32 right" in r and r.startswith("P"), r)
     r = go("steady60"); check("60 BPM", "31 of 32 right" in r and r.startswith("P"), r)
+    check("name, place and neck always agree", not pg.evaluate("window.__bad"), str(pg.evaluate("window.__bad.slice(0,3)")))
     pg.click("[data-test=low]"); pg.wait_for_timeout(2500); pg.click("#rStop"); pg.wait_for_timeout(200)
     check("stopping keeps the earlier result", "23 of 24" in pg.inner_text("#tests"))
     pg.check("#clips")

@@ -53,6 +53,11 @@ th,td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line);
 .row{display:flex;gap:10px;flex-wrap:wrap}
 label.tick{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;max-width:62ch}
 label.tick input{width:24px;height:24px;flex:none;accent-color:var(--ink)}
+.nx{display:block;font-weight:500;color:#c9b991;font-size:.74em;margin-top:2px}
+#play .say b{display:block}
+#run .big{font-size:min(19vh,30vw,190px)}
+#run .neck{width:min(760px,100%)}
+#run .neck button{pointer-events:none}
 /* practice */
 .skip{grid-column:1/-1;display:flex;gap:10px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:14px}
 .skip p{margin:0}
@@ -82,7 +87,7 @@ dialog>button b{display:block}
 .stage .neck button.now{background:var(--gold);color:var(--ink)}
 .stage .neck button.good{background:#7fd6a4;color:var(--ink)}
 .stage .neck button.bad{background:#ff9a86;color:var(--ink)}
-@media(max-height:460px){#play{padding-top:8px;padding-bottom:8px}#play .mid{gap:3px;padding:2px 0}#play .big{font-size:52px}#play .say{font-size:17px;min-height:1.3em}.stage .neck button{min-height:40px}#play:has(#pBtns button) .big{font-size:28px}#play .bar{margin-top:6px}#play .row button{min-height:44px}}
+@media(max-height:460px){#run{padding-top:6px;padding-bottom:6px}#run .bar{margin-top:5px}#run .mid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:2px 22px;align-content:center;padding:4px 0}#run .neck{grid-column:2;grid-row:1/4}#run .big{font-size:76px;align-self:end}#run .where{font-size:21px}#run .say{font-size:17px;align-self:start}#run .neck[hidden]~.say,#run .mid:has(.neck[hidden])>*{grid-column:1/3}#play{padding-top:8px;padding-bottom:8px}#play .mid{gap:3px;padding:2px 0}#play .big{font-size:52px}#play .say{font-size:17px;min-height:1.3em}.stage .neck button{min-height:40px}#play:has(#pBtns button) .big{font-size:28px}#play .bar{margin-top:6px}#play .row button{min-height:44px}}
 /* tuner */
 #tune .mid{justify-content:center;gap:8px}
 #dial{width:min(620px,100%);max-height:46vh;display:block}
@@ -219,7 +224,7 @@ dialog>button b{display:block}
 <div class="stage" id="run" hidden>
   <div class="top"><b id="rTitle"></b><button id="rStop">Stop</button></div>
   <div class="bar"><i id="rBar"></i></div>
-  <div class="mid"><div class="big" id="rBig"></div><div class="where" id="rWhere"></div><div class="grid" id="rGrid" hidden></div><div class="say" id="rSay" role="status"></div></div>
+  <div class="mid"><div class="big" id="rBig"></div><div class="where" id="rWhere"></div><div class="neck" id="rGrid" hidden></div><div class="say" id="rSay" role="status"></div></div>
   <div class="row" id="rBtns" style="justify-content:center"><button id="rRedo">My mistake, redo that note</button><button id="rSkip">Skip this note</button></div>
 </div>
 <div class="stage" id="res" hidden>

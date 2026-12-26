@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -37,7 +37,11 @@ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch (e) { return false; } }
 const clips = new Map(); // "attempt id:index" -> recorded piece, never stored
 const setup = () => SETUPS.find((s) => s.id === store.setup) || SETUPS[0];
-const latest = (key) => store.attempts.filter((a) => a.key === key && !a.stopped).pop();
+// Before 0.5.0 the timed tests showed the next note's place under the current note and the coach missed
+// quiet notes, so those runs say nothing about the player. They stay in the results file.
+const fair = (a) => a.test === "delay" || parseFloat(a.version.split(".").slice(0, 2).join(".")) >= 0.5;
+const latest = (key) => store.attempts.filter((a) => a.key === key && !a.stopped && fair(a)).pop();
+const outdated = (key) => store.attempts.some((a) => a.key === key && !a.stopped && !fair(a));
 
 /* ---- microphone ---- */
 let ctx = null, coach = null, stream = null, micInfo = null;
@@ -118,6 +122,17 @@ function scheduleClicks(times, accentEvery) {
 }
 function killClicks() { if (clickGain) clickGain.disconnect(); clickGain = null; }
 
+/* ---- the neck in a test: where to play now, and what comes next ---- */
+let shownNeck = null;
+function showSpot(now, next, frets) {
+  const lo = frets ? frets[0] : now.fret <= 5 ? 0 : now.fret === 6 ? 5 : 7;
+  if (!shownNeck || shownNeck.lo !== lo) shownNeck = { lo, cells: drawNeck({ frets: range(lo, lo + 5) }, null, $("rGrid")) };
+  shownNeck.cells.forEach((b) => { b.classList.remove("now", "next"); b.textContent = ""; });
+  const at = (p) => shownNeck.cells.get(STR.findIndex((s) => s[0] === p.string) + ":" + p.fret);
+  if (next && at(next)) { at(next).classList.add("next"); at(next).textContent = C.noteName(next.midi).replace(/\d+$/, ""); }
+  if (at(now)) { at(now).classList.remove("next"); at(now).classList.add("now"); at(now).textContent = C.noteName(now.midi).replace(/\d+$/, ""); }
+}
+
 /* ---- running a test ---- */
 let run = null, lock = null, practising = false;
 class Stopped extends Error {}
@@ -134,7 +149,7 @@ async function start(test) {
   $("page").inert = true; $("res").hidden = true; $("run").hidden = false;
   $("run").classList.toggle("steady", test.kind === "steady");
   $("rTitle").textContent = `${test.name} (${s.name.toLowerCase()})`;
-  $("rBtns").hidden = test.kind !== "prompt"; $("rGrid").hidden = test.kind !== "steady";
+  $("rBtns").hidden = test.kind !== "prompt"; $("rGrid").hidden = test.kind === "delay"; $("rGrid").innerHTML = ""; shownNeck = null; delete $("rGrid").dataset.start; $("rBig").textContent = "";
   $("rBar").style.width = "0"; $("rSay").textContent = ""; $("rSay").className = "say"; $("rWhere").textContent = "";
   $("rStop").focus();
   keepAwake();
@@ -190,6 +205,7 @@ async function runPrompt(test, s, a) {
     $("rBar").style.width = (i / test.items.length) * 100 + "%";
     $("rBig").textContent = C.noteName(it.play.midi); $("rBig").dataset.play = it.play.midi; $("rBig").dataset.step = `${i}-${a.retakes}`;
     $("rWhere").textContent = where(it.play);
+    showSpot(it.play, null);
     $("rSay").className = "say soft"; $("rSay").textContent = wrongTest ? `The coach expects ${C.noteName(it.expect.midi)}. Play this wrong note instead.` : `Note ${i + 1} of ${test.items.length}. Play it once and let it ring.`;
     $("rRedo").disabled = i === 0;
     const armed = ctx.currentTime;
@@ -230,9 +246,9 @@ async function runPrompt(test, s, a) {
 async function runSteady(test, s, a) {
   const beat = 60 / test.bpm, N = 32, IN = 4;
   const seq = range(0, N - 1).map((i) => SCALE[i % 16]);
-  $("rGrid").innerHTML = SCALE.map((m) => `<span>${C.noteName(m)}</span>`).join("");
-  const cells = [...$("rGrid").children];
-  $("rBig").textContent = "E1"; $("rWhere").textContent = "Look it over. Count-in is 4 clicks.";
+  const spots = seq.map(natural), FR = range(0, 5);
+  showSpot(spots[0], spots[1], FR);
+  $("rBig").textContent = "E1"; $("rWhere").innerHTML = `<b>${where(spots[0])}</b><span class="nx">first note, after 4 clicks</span>`;
   await sleep(s.place === "far" ? 500 : 3500);
   const d = latest("delay|" + s.out);
   const delay = d && d.typicalMs !== null ? d.typicalMs / 1000 : null;
@@ -251,9 +267,8 @@ async function runSteady(test, s, a) {
     const i = Math.floor((ctx.currentTime - lag - t0) / beat);
     if (i !== shown && i < N) {
       shown = i;
-      cells.forEach((c, k) => c.classList.toggle("now", i >= 0 && k === i % 16));
-      if (i < 0) { $("rBig").textContent = Math.max(1, i + IN + 1); $("rWhere").textContent = `First note: ${C.noteName(seq[0])}, ${where(natural(seq[0]))}`; }
-      else { $("rBig").textContent = C.noteName(seq[i]); $("rWhere").textContent = i + 1 < N ? `Next: ${C.noteName(seq[i + 1])}, ${where(natural(seq[i + 1]))}` : "Last note"; $("rBar").style.width = ((i + 1) / N) * 100 + "%"; }
+      if (i < 0) { $("rBig").textContent = Math.max(1, i + IN + 1); $("rWhere").innerHTML = `<b>Count-in</b><span class="nx">first note ${C.noteName(seq[0])}, ${where(spots[0])}</span>`; }
+      else { $("rBig").textContent = C.noteName(seq[i]); showSpot(spots[i], spots[i + 1], FR); $("rWhere").innerHTML = `<b>${where(spots[i])}</b><span class="nx">${i + 1 < N ? `then ${C.noteName(seq[i + 1])}, ${where(spots[i + 1])}` : "last note"}</span>`; $("rBar").style.width = ((i + 1) / N) * 100 + "%"; }
     }
     await sleep(12);
   }
@@ -269,7 +284,7 @@ async function runSteady(test, s, a) {
   Object.assign(a, { bpm: test.bpm, delayMs: round(used * 1000, 1), delayMeasured: delay !== null, delayFromThisVisit: !!d && d.session === session });
   ["expected", "right", "onTime", "wrongOctave", "softAttack", "wrong", "missed", "extra"].forEach((k) => (a[k] = r[k]));
   a.meanMs = round(r.meanMs, 1); a.spreadMs = round(r.spreadMs, 1); a.cleanScore = round(r.cleanScore, 3);
-  a.items = r.beats.map((b) => ({ expected: b.expected, heard: b.heard, verdict: b.verdict, ms: round(b.ms, 0), soft: !!b.soft }));
+  a.items = r.beats.map((b) => ({ expected: b.expected, heard: b.heard, verdict: b.verdict, ms: round(b.ms, 0), soft: !!b.soft, cents: b.note && b.note.midi !== null ? b.note.cents : null, conf: b.note ? round(b.note.conf, 2) : null, level: b.note ? round(b.note.level, 4) : null }));
   a.extras = r.extras.map((n) => ({ heard: n.midi, atBeat: round((n.t - t0) / beat, 2), level: round(n.level, 4), rise: round(n.rise, 2), soft: n.soft }));
   a.weakBumps = notes.filter((n) => n.weak).length;
   r.beats.forEach((b, i) => { if (b.note && b.verdict !== "right" && cut.get(b.note.src)) clips.set(`${a.id}:${i}`, cut.get(b.note.src)); });
@@ -285,6 +300,20 @@ function line(test, a) {
   if (a.pass === null) return `Only ${a.heardNotes} of 32 notes heard`;
   return `${a.extra} extra, ${a.right} of 32 right, clean score ${Math.round(a.cleanScore * 100)}%`;
 }
+// Says so when the misses have one simple cause
+function likelyCause(a) {
+  const heard = (a.items || []).filter((x) => x.heard !== null && x.heard !== undefined);
+  if (heard.length < 6) return "";
+  const cents = C.median(heard.filter((x) => typeof x.cents === "number").map((x) => x.cents)) || 0;
+  if (Math.abs(cents) >= 20) return ` The bass reads about ${Math.abs(Math.round(cents))} cents ${cents < 0 ? "low" : "high"}. Tune it first.`;
+  if (a.test.startsWith("steady")) {
+    const hits = (k) => a.items.filter((x, i) => a.items[i + k] && x.heard === a.items[i + k].expected).length;
+    for (const k of [1, -1]) if (hits(k) >= 12 && hits(k) > hits(0) * 1.5) return ` You were one note ${k > 0 ? "ahead of" : "behind"} the click.`;
+  }
+  const octave = heard.filter((x) => x.verdict === "octave").length;
+  if (octave >= 3) return ` ${octave} notes were heard in the wrong octave.`;
+  return "";
+}
 function showResult(test, a) {
   $("res").hidden = false;
   $("sStamp").textContent = a.pass ? "Pass" : a.pass === null ? "Can't tell" : "Not yet";
@@ -299,7 +328,7 @@ function showResult(test, a) {
     note = a.pass === null ? "Too few notes to judge. Turn up, or run it again." : `Timing: ${a.meanMs === null ? "unknown" : `${Math.abs(a.meanMs).toFixed(0)} ms ${a.meanMs < 0 ? "early" : "late"} on average, spread ${(a.spreadMs || 0).toFixed(0)} ms`}.${a.delayMeasured ? "" : " Run the device check first for fair timing."}${a.extra ? " If you really played the extra notes, run it again." : ""}`;
     chips = a.items.map((x) => [x.verdict === "right" ? C.noteName(x.expected) : `${C.noteName(x.expected)}: ${x.verdict === "missed" ? "not heard" : "heard " + (x.heard === null ? "?" : C.noteName(x.heard))}`, x.verdict !== "right"]).concat(a.extras.map((x) => [`Extra ${x.heard === null ? "sound" : C.noteName(x.heard)} at beat ${(x.atBeat + 1).toFixed(1)}`, 1]));
   }
-  $("sNote").textContent = note;
+  $("sNote").textContent = a.pass ? note : note.replace("What was misread:", "") + likelyCause(a) + (note === "What was misread:" ? " What was misread:" : "");
   $("sChips").innerHTML = "";
   chips.forEach(([t, bad]) => { const e = document.createElement("span"); e.textContent = t; if (bad) e.className = "bad"; $("sChips").append(e); });
   const list = TESTS.filter((t) => t.on(setup())), next = list.find((t) => !latest(t.key(setup())));
@@ -327,7 +356,7 @@ function drawHome() {
     const a = latest(t.key(s)), li = document.createElement("li");
     li.innerHTML = `<div><b>${t.name}</b><br><span class="soft">${t.about}</span></div><div class="st"></div>`;
     const st = li.querySelector(".st");
-    st.textContent = a ? `${a.pass ? "Pass" : a.pass === null ? "Can't tell" : "Not yet"}: ${line(t, a)}` : "";
+    st.textContent = a ? `${a.pass ? "Pass" : a.pass === null ? "Can't tell" : "Not yet"}: ${line(t, a)}` : outdated(t.key(s)) ? "Please run this again. The old run was unfair." : "";
     st.className = "st " + (a ? (a.pass ? "ok" : "no") : "");
     const b = document.createElement("button");
     b.textContent = a ? "Again" : "Start"; b.dataset.test = t.id; b.disabled = !coach;

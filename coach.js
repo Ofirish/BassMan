@@ -102,9 +102,11 @@
       lastOnsetN: -1e9,
       prevOnsetN: -1e9,
       pending: null,
+      held: null,
+      loud: 0, // how loud the player usually is
       lastTunerN: 0,
       levelN: 0,
-      minLevel: 0.004,
+      minLevel: 0.0012,
       glideN: 0, // last check for a new pitch without a new attack (legato, slides)
       glide: null,
       okEnd: 0
@@ -157,35 +159,50 @@
         p.level = Math.max(p.level, h[i].v);
       }
     }
+    // BassMan: one early look at a note can catch the attack or another string. Take a first reading,
+    // hold the note, read again while it rings (up to 0.32 s or the next pluck), then go with the majority.
+    function readHeld(from, len) {
+      const r = len > 0 ? pitchAt(from, len) : null;
+      st.held.reads.push(r ? { ...r, ...coachFreqToPc(r.hz) } : null);
+      st.held.nextN = st.n + Math.round(sr * 0.05);
+    }
     function finishPending(limitN) {
       const p = st.pending;
       st.pending = null;
+      flushHeld();
+      st.held = { p, reads: [], nextN: 0 };
+      if (p.rise >= 1.4) st.lastPluckN = p.n; // for the tuner
       const from = p.n + SKIP;
-      const len = Math.min(NEED, limitN - from);
-      const r = len > 0 ? pitchAt(from, len) : null;
-      const note = r ? coachFreqToPc(r.hz) : null;
+      readHeld(from, Math.min(NEED, limitN - from));
+    }
+    function flushHeld() {
+      const h = st.held;
+      if (!h) return;
+      st.held = null;
+      const p = h.p, votes = new Map();
+      h.reads.forEach((r) => {
+        if (!r) return;
+        const v = votes.get(r.midi) || { sum: 0, best: r };
+        v.sum += r.conf;
+        if (r.conf >= v.best.conf) v.best = r;
+        votes.set(r.midi, v);
+      });
+      let win = null;
+      votes.forEach((v) => { if (!win || v.sum > win.sum) win = v; });
+      const r = win && win.best;
       // a small bump while the same pitch keeps ringing may be a re-pluck or just the string
       // breathing; mark it weak and let the beat grid decide (it only counts near a click)
-      const weak = !!(note && st.lastNote && note.pc === st.lastNote.pc && p.rise < 1.4);
-      // BassMan: the guide only did this for 0.6 s, so the slow wobble of a long low note became extra notes
-      if (note) st.lastNote = { pc: note.pc, n: p.n };
-        if (!weak) st.lastPluckN = p.n; // BassMan: for the tuner
+      const again = !!(r && st.lastNote && r.pc === st.lastNote.pc);
+      // BassMan: the guide only did this for 0.6 s, so the slow wobble of a long low note became extra
+      // notes. Small unclear knocks and faint sounds next to normal playing are weak too.
+      const faint = st.loud > 0 && p.level < st.loud * (r ? 0.12 : 0.4);
+      const weak = (again && p.rise < (p.level < st.loud * 0.4 ? 2 : 1.4)) || faint;
+      if (r && !faint) st.lastNote = { pc: r.pc, n: p.n };
+      if (!weak) { st.lastPluckN = p.n; st.loud = st.loud ? st.loud * 0.8 + p.level * 0.2 : p.level; }
       st.glide = null;
-      st.okEnd = p.n + SKIP + NEED;
+      st.okEnd = st.n;
       cb.onNote &&
-        cb.onNote({
-          t: st.t0 + p.n / sr,
-          hz: r ? r.hz : null,
-          pc: note ? note.pc : null,
-          cents: note ? note.cents : 0,
-          midi: note ? note.midi : null,
-          conf: r ? r.conf : 0,
-          level: p.level,
-          rise: p.rise,
-          weak,
-          soft: false,
-          n: p.n
-        });
+        cb.onNote({ t: st.t0 + p.n / sr, hz: r ? r.hz : null, pc: r ? r.pc : null, cents: r ? r.cents : 0, midi: r ? r.midi : null, conf: r ? r.conf : 0, level: p.level, rise: p.rise, weak, soft: false, n: p.n });
     }
     function onHop() {
       // sliding loudness over ~25 ms (one period of low E), so a held note reads as one smooth level
@@ -208,12 +225,15 @@
       hist.push({ v: rms, n: st.n });
       if (hist.length > 64) hist.shift();
       // slow noise floor: follows quiet levels, ignores notes
-      if (rms < st.floor * 2.5) st.floor = st.floor * 0.97 + rms * 0.03;
-      st.floor = Math.max(0.0004, Math.min(st.floor, 0.05));
-      const thresh = Math.max(st.minLevel, st.floor * 4);
+      if (rms < st.floor) st.floor = st.floor * 0.95 + rms * 0.05;
+      else if (rms < st.floor * 2.5) st.floor = st.floor * 0.995 + rms * 0.005; // BassMan: slowly up, so fading notes are not taken for noise
+      st.floor = Math.max(0.0002, Math.min(st.floor, 0.05));
+      // BassMan: a small mic hears a bass very quietly, so judge by how far a note stands out from the
+      // noise and from the player's usual loudness, not by a fixed level
+      const thresh = Math.max(st.minLevel, st.floor * 1.7, Math.min(st.floor * 4, st.loud ? st.loud * 0.2 : Infinity));
       const gapOk = st.n - st.lastOnsetN > sr * 0.075;
       // a weak bump may not cut short a note whose pitch is still being measured
-      const busy = st.pending && (st.pending.n === null || st.n - WIN - (st.pending.n + SKIP) < NEED);
+      const busy = st.held || st.pending && (st.pending.n === null || st.n - WIN - (st.pending.n + SKIP) < NEED);
       if (rms > thresh && rms > prev && isFinite(minRecent) && rms > minRecent * (busy ? 1.8 : 1.25) && gapOk) {
         if (st.pending) {
           if (st.pending.n === null) refinePending();
@@ -245,6 +265,10 @@
           }
           if (st.pending && st.pending.n === null && st.n - st.pending.trig >= sr * 0.03) refinePending();
           if (st.pending && st.pending.n !== null && st.n - (st.pending.n + SKIP) >= NEED) finishPending(st.n);
+          if (st.held && !st.pending && st.n >= st.held.nextN) {
+            if (st.n - st.held.p.n > sr * 0.32) flushHeld();
+            else readHeld(st.n - NEED, NEED);
+          }
         }
         st.decPhase = (st.decPhase + 1) % DEC;
       }
@@ -254,10 +278,10 @@
       if (Math.abs(expect - now) > 0.05) st.t0 += now - expect;
       // a new pitch with no new attack (legato on another string, hammer-on, slide):
       // two clear reads of the same new pitch in a row count as a note, without timing
-      if (!st.pending && st.lastNote && st.n - st.glideN > sr * 0.05 && st.n - st.lastOnsetN > SKIP + NEED + sr * 0.03) {
+      if (!st.pending && !st.held && st.lastNote && st.n - st.glideN > sr * 0.05 && st.n - st.lastOnsetN > SKIP + NEED + sr * 0.03) {
         st.glideN = st.n;
         const lvl = st.rmsHist.length ? st.rmsHist[st.rmsHist.length - 1].v : 0;
-        const r = lvl > Math.max(st.minLevel, st.floor * 4) ? pitchAt(st.n - NEED, NEED) : null;
+        const r = lvl > Math.max(st.minLevel, st.floor * 4, st.loud * 0.25) ? pitchAt(st.n - NEED, NEED) : null; // BassMan: not from hum or a dying tail
         const p = r && r.conf > 0.8 ? coachFreqToPc(r.hz) : null;
         if (!p) st.glide = null;
         else if (p.pc === st.lastNote.pc) {

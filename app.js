@@ -91,8 +91,8 @@ $("faster").onclick = () => setBpm(prefs.bpm + 10);
 $("clickOn").onchange = () => { prefs.click = $("clickOn").checked; savePrefs(); };
 
 /* ---- the neck: G on top, like a tab ---- */
-function drawNeck(scale, onTap) {
-  const n = $("neck"), cells = new Map();
+function drawNeck(scale, onTap, into) {
+  const n = into || $("neck"), cells = new Map();
   n.innerHTML = "";
   n.style.gridTemplateColumns = `1.6em repeat(${scale.frets.length}, minmax(0, 1fr))`;
   for (let s = 3; s >= 0; s--) {
@@ -232,7 +232,7 @@ function playAlong() {
           if (next) cell(next).classList.add("next");
           cell(seq[i]).classList.add("now");
           $("pBig").textContent = pcName(seq[i].midi);
-          $("pSay").textContent = next ? `Next: ${pcName(next.midi)}, ${spot(next)}` : "Last note";
+          $("pSay").innerHTML = `<b>${spot(seq[i])}</b><span class="nx">${next ? `then ${pcName(next.midi)}, ${spot(next)}` : "last note"}</span>`;
           $("pBar").style.width = ((i + 1) / N) * 100 + "%";
         }
       }
