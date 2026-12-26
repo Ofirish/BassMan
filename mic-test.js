@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -445,6 +445,16 @@ $("save").onclick = () => {
 const shareFile = () => new File([results()], fileName("txt"), { type: "text/plain" });
 try { $("share").hidden = !(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.txt", { type: "text/plain" })] })); } catch (e) { /* keep hidden */ }
 $("share").onclick = async () => { try { await navigator.share({ files: [shareFile()], title: "BassMan mic test" }); } catch (e) { if (e.name !== "AbortError") $("expMsg").textContent = "Sharing did not work here. Use Save results file."; } };
+
+/* ---- install and offline ---- */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage("refill"));
+}
+let installAsk = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installAsk = e; $("install").hidden = false; });
+addEventListener("appinstalled", () => { $("install").hidden = true; });
+$("install").onclick = async () => { if (!installAsk) return; installAsk.prompt(); await installAsk.userChoice; installAsk = null; $("install").hidden = true; };
 
 $("micBtn").onclick = micStart;
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopRun("The test stopped because the page was hidden."); else if (tuner) keepAwake(); });

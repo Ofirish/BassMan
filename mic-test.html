@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#17130f">
 <title>BassMan mic test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
 @font-face{font-family:Anton;src:url(fonts/anton-latin-400-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2");font-display:swap}
@@ -22,6 +25,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 header{background:var(--ink);color:var(--paper);padding:14px max(16px,env(safe-area-inset-left)) 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 header h1{font-size:34px;color:var(--gold)}
 header span{font-size:16px}
+header button{align-self:center}
 header .ver{margin-left:auto;opacity:.8}
 main{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 40px;display:grid;gap:22px}
 @media(min-width:800px){main{grid-template-columns:minmax(290px,5fr) 7fr;gap:28px}}
@@ -92,7 +96,7 @@ label.tick input{width:24px;height:24px;flex:none;accent-color:var(--ink)}
 </style>
 </head>
 <body>
-<header><h1>BassMan</h1><span>Mic test: can this tablet hear a bass well enough?</span><span class="ver" id="ver"></span></header>
+<header><h1>BassMan</h1><span>Mic test: can this tablet hear a bass well enough?</span><span class="ver" id="ver"></span><button id="install" hidden>Install</button></header>
 <main id="home">
   <div>
     <section>
