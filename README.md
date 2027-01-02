@@ -2,7 +2,7 @@
 
 A bass practice game that scores real playing through the tablet's microphone. No account, no server, no analytics.
 
-**v0.5.0: mic calibration (Phase 1a), a tuner and silent practice.** Calibration checks whether the tablet hears a bass well enough to score it fairly. Scoring and medals come after those results.
+**v0.6.0: mic calibration (Phase 1a), a tuner and silent practice.** Calibration checks whether the tablet hears a bass well enough to score it fairly. Scoring and medals come after those results.
 
 | File | What it is |
 | --- | --- |
@@ -12,6 +12,8 @@ A bass practice game that scores real playing through the tablet's microphone. N
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installing and offline use. Raise the version in `sw.js` and `mic-test.js` together |
 | `coach.js` | The listening coach. The note detector started as a copy of the one in Ofirish/GigApp; changes are marked `BassMan:` |
 | `tests/run.js` | Coach tests on a simulated bass: `node tests/run.js` |
+| `claude.js` | Optional feedback chat with the player's own Claude API key. The key is typed in the app and never belongs in this repo |
+| `tests/overtone.js` | Mics that hear an overtone louder than the note (a low E read as B2) |
 | `tests/rough.js` | The coach on a rougher simulated bass: hum, ringing strings, a quiet mic |
 | `tests/browser.py` | The whole page in Chrome with a robot player (needs Playwright) |
 | `fonts/` | Anton and Barlow, SIL Open Font License |

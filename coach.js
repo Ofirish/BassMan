@@ -14,8 +14,14 @@
   }
 
   // YIN pitch estimate (de Cheveigné & Kawahara). Returns { hz, conf } or null.
-  const OCTAVE_MIN_DIP = 0.05;
-  const OCTAVE_RATIO = 0.4;
+  // BassMan: how the coach listens. "strong" trusts overtones less, "sensitive" hears quieter notes.
+  const tune = { dip: 0.014, dip2: 0.03, ratio: 0.4, minLevel: 0.0012 };
+  function setListening(o) {
+    tune.dip = o && o.lowNotes === "strong" ? 0.007 : 0.014;
+    tune.dip2 = o && o.lowNotes === "strong" ? 0.01 : 0.03; // an octave is easily faked by another ringing string
+    tune.ratio = o && o.lowNotes === "strong" ? 0.5 : 0.4;
+    tune.minLevel = o && o.quiet === "sensitive" ? 0.0005 : 0.0012;
+  }
   function coachYin(buf, start, len, sr, minHz, maxHz) {
     const tauMin = Math.max(2, Math.floor(sr / maxHz));
     const tauMax = Math.ceil(sr / minHz);
@@ -56,14 +62,20 @@
       }
       if (best < 0 || m > 0.4) return null;
     }
-    // BassMan: a small mic loses the fundamental of low notes, so half the period can look good enough
-    // and the note is read one octave too high. If the double period fits much better, take that.
-    if (c[best] > OCTAVE_MIN_DIP && best * 2 <= tauMax) {
-      const lo = Math.floor(best * 1.96);
-      const hi = Math.min(tauMax, Math.ceil(best * 2.04));
-      let k = lo;
-      for (let tau = lo; tau <= hi; tau++) if (c[tau] < c[k]) k = tau;
-      if (c[k] < c[best] * OCTAVE_RATIO) best = k;
+    // BassMan: a small mic loses the bottom of low notes and hears mostly an overtone, so a half, third or
+    // quarter of the real period can look good enough (a low E then reads E2 or B2). If a longer period
+    // fits much better, that is the note.
+    // true depth of a dip, which usually falls between two samples
+    const depth = (t) => { const l = c[t - 1], m = c[t], r = t < tauMax ? c[t + 1] : m, q = l + r - 2 * m; return q > 0 ? Math.max(1e-4, m - (l - r) ** 2 / (8 * q)) : m; };
+    const first = best;
+    let low = depth(first);
+    if (low > Math.min(tune.dip, tune.dip2)) {
+      for (let k = 2; k <= 4 && first * k * 0.98 <= tauMax; k++) {
+        const hi = Math.min(tauMax, Math.ceil(first * k * 1.02));
+        let m = Math.floor(first * k * 0.98);
+        for (let tau = m; tau <= hi; tau++) if (c[tau] < c[m]) m = tau;
+        if (low > (k === 2 ? tune.dip2 : tune.dip) && depth(m) < low * tune.ratio) { best = m; low = depth(m); }
+      }
     }
     const a = c[best - 1];
     const b = c[best];
@@ -106,7 +118,6 @@
       loud: 0, // how loud the player usually is
       lastTunerN: 0,
       levelN: 0,
-      minLevel: 0.0012,
       glideN: 0, // last check for a new pitch without a new attack (legato, slides)
       glide: null,
       okEnd: 0
@@ -230,7 +241,7 @@
       st.floor = Math.max(0.0002, Math.min(st.floor, 0.05));
       // BassMan: a small mic hears a bass very quietly, so judge by how far a note stands out from the
       // noise and from the player's usual loudness, not by a fixed level
-      const thresh = Math.max(st.minLevel, st.floor * 1.7, Math.min(st.floor * 4, st.loud ? st.loud * 0.2 : Infinity));
+      const thresh = Math.max(tune.minLevel, st.floor * 1.7, Math.min(st.floor * 4, st.loud ? st.loud * 0.2 : Infinity));
       const gapOk = st.n - st.lastOnsetN > sr * 0.075;
       // a weak bump may not cut short a note whose pitch is still being measured
       const busy = st.held || st.pending && (st.pending.n === null || st.n - WIN - (st.pending.n + SKIP) < NEED);
@@ -281,7 +292,7 @@
       if (!st.pending && !st.held && st.lastNote && st.n - st.glideN > sr * 0.05 && st.n - st.lastOnsetN > SKIP + NEED + sr * 0.03) {
         st.glideN = st.n;
         const lvl = st.rmsHist.length ? st.rmsHist[st.rmsHist.length - 1].v : 0;
-        const r = lvl > Math.max(st.minLevel, st.floor * 4, st.loud * 0.25) ? pitchAt(st.n - NEED, NEED) : null; // BassMan: not from hum or a dying tail
+        const r = lvl > Math.max(tune.minLevel, st.floor * 4, st.loud * 0.25) ? pitchAt(st.n - NEED, NEED) : null; // BassMan: not from hum or a dying tail
         const p = r && r.conf > 0.8 ? coachFreqToPc(r.hz) : null;
         if (!p) st.glide = null;
         else if (p.pc === st.lastNote.pc) {
@@ -299,7 +310,7 @@
       if (cb.onTuner && !st.pending && st.n - st.lastTunerN > sr * 0.12) {
         st.lastTunerN = st.n;
         const last = st.rmsHist.length ? st.rmsHist[st.rmsHist.length - 1].v : 0;
-        if (last > Math.max(st.minLevel, st.floor * 3)) {
+        if (last > Math.max(tune.minLevel, st.floor * 3)) {
           const r = pitchAt(st.n - NEED, NEED);
           if (r && r.conf > 0.7) {
             const p = coachFreqToPc(r.hz);
@@ -319,7 +330,7 @@
       const len = Math.round(sr * 0.25) + Math.ceil(sr / 27);
       if (st.n < len || st.n - (st.lastPluckN || -1e9) < len) return null; // the pluck itself reads sharp
       const lvl = st.rmsHist.length ? st.rmsHist[st.rmsHist.length - 1].v : 0;
-      if (lvl < Math.max(st.minLevel * 0.6, st.floor * 3)) return null;
+      if (lvl < Math.max(tune.minLevel * 0.6, st.floor * 3)) return null;
       const seg = copyOut(st.n - len, len);
       const r = coachYin(seg, 0, len, sr, 27, 420);
       return r && r.conf > 0.85 ? trueFundamental(seg, r.hz) : null;
@@ -526,7 +537,7 @@
     return out("high", title, `${turn} the ${s} peg until it reads just low, then tighten up to the note. It holds better that way.`);
   }
 
-  const api = { STRINGS, IN_TUNE, tuneAdvice, makeCoach, measureClicks, scoreRun, judge, noteName, median, mean, spread, toleranceMs, CLICK, clickEnv };
+  const api = { setListening, STRINGS, IN_TUNE, tuneAdvice, makeCoach, measureClicks, scoreRun, judge, noteName, median, mean, spread, toleranceMs, CLICK, clickEnv };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BassCoach = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

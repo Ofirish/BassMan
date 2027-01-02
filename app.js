@@ -6,11 +6,12 @@
 const RULES = { version: 1, selfXp: 5, tapPassXp: 3, tapXp: 1, tapPass: 14 };
 let events = [], db = null;
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
-const prefs = { scale: "scale:minorPent:E", bpm: 60, click: false, start: "mic", device: "" };
+const prefs = { scale: "scale:minorPent:E", bpm: 60, click: false, start: "mic", device: "", listening: { lowNotes: "normal", quiet: "normal" } };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("bassman-prefs")) || {}); } catch (e) { /* defaults */ }
 if (!prefs.device) prefs.device = uuid();
 function savePrefs() { try { localStorage.setItem("bassman-prefs", JSON.stringify(prefs)); } catch (e) { /* storage is off */ } }
 savePrefs();
+C.setListening(prefs.listening);
 const dbReady = new Promise((res, rej) => {
   const q = indexedDB.open("bassman", 1);
   q.onupgradeneeded = () => q.result.createObjectStore("events", { keyPath: "id" });
@@ -294,6 +295,7 @@ $("setClose").onclick = () => $("settings").close();
 $("settings").onclick = (e) => { if (e.target === $("settings")) $("settings").close(); };
 $("sMic").onclick = () => { $("settings").close(); goTo("mic"); };
 $("sTune").onclick = async () => { $("settings").close(); await tunerOpen(); if (!tuner) goTo("mic"); }; // the mic's message shows there
+$("sAskBtn").onclick = () => { $("settings").close(); askOpen(); };
 $("sFull").onclick = () => { $("settings").close(); toggleFull(); };
 $("sSave").onclick = () => {
   const out = { app: "bassman", schema: 1, exportedAt: new Date().toISOString(), deviceId: prefs.device, events, exercises: [], settings: { theme: "posters", textSize: 100, medalBpm: [60, 80, 100], calendarDays: [0, 3] } };

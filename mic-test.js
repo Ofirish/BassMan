@@ -1,16 +1,13 @@
 "use strict";
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
 const session = Math.random().toString(36).slice(2, 10);
 
 /* ---- what to test ---- */
-const SETUPS = [
-  { id: "speaker-near", out: "speaker", place: "near", name: "Speaker, tablet close", tip: "Tablet about half a metre from the amp." },
-  { id: "headphones-near", out: "headphones", place: "near", name: "Wired headphones, tablet close", tip: "Plug them in before you start." },
-  { id: "speaker-far", out: "speaker", place: "far", name: "Speaker, tablet across the room", tip: "Each test waits 10 seconds so you can walk back." }
-];
+// One setup: the tablet in front of the player, clicks from its speaker.
+const SETUPS = [{ id: "speaker-near", out: "speaker", place: "near", name: "Speaker, tablet close" }];
 const STR = [["E", 28], ["A", 33], ["D", 38], ["G", 43]];
 const pos = (midi, s) => ({ midi, string: STR[s][0], fret: midi - STR[s][1] });
 const natural = (midi) => pos(midi, midi < 33 ? 0 : midi < 38 ? 1 : midi < 43 ? 2 : 3);
@@ -140,23 +137,46 @@ const sleep = (ms) => new Promise((res, rej) => { const r = run, id = setTimeout
 async function keepAwake() { try { if ((run || tuner || practising) && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) { /* not available */ } }
 function stopRun(why) { if (!run || run.over) return; run.over = true; run.why = why || ""; run.cancel.splice(0).forEach((f) => f()); }
 
-async function start(test) {
+// The parts of a finished test that went wrong: single notes, or groups of 4 beats in a timed test.
+function failedParts(test, a) {
+  if (!a || !a.items || a.stopped || test.kind === "delay") return [];
+  let list;
+  if (test.kind === "prompt") list = range(0, a.items.length - 1).filter((i) => !a.items[i].ok);
+  else {
+    const bars = new Set();
+    a.items.forEach((x, i) => { if (x.verdict !== "right") bars.add(i >> 2); });
+    a.extras.forEach((x) => bars.add(Math.max(0, Math.min(31, Math.round(x.atBeat))) >> 2));
+    list = range(0, 31).filter((i) => bars.has(i >> 2));
+  }
+  return list.length < a.items.length ? list : []; // everything failed: that is just running it again
+}
+function repeatButton(test, a) {
+  const f = failedParts(test, a);
+  if (!f.length) return null;
+  const b = document.createElement("button");
+  b.textContent = test.kind === "prompt" ? `Repeat ${f.length} missed note${f.length > 1 ? "s" : ""}` : `Repeat missed parts (${f.length} notes)`;
+  b.dataset.repeat = test.id; b.disabled = !coach;
+  b.onclick = () => start(test, a);
+  return b;
+}
+async function start(test, base) {
   if (run) return;
   if (!coach) { $("micMsg").textContent = "Turn the mic on first."; $("micBtn").focus(); $("micBtn").scrollIntoView({ block: "center" }); return; }
   const s = setup();
   run = { test, cancel: [], over: false, why: "" };
   const a = { id: `${Date.now().toString(36)}-${session}`, test: test.id, key: test.key(s), setup: s.id, at: new Date().toISOString(), session, version: VERSION };
+  const parts = base ? failedParts(test, base) : null;
+  if (parts) { a.repeatOf = base.id; a.repeated = parts; a.round = (base.round || 1) + 1; }
   $("page").inert = true; $("res").hidden = true; $("run").hidden = false;
   $("run").classList.toggle("steady", test.kind === "steady");
-  $("rTitle").textContent = `${test.name} (${s.name.toLowerCase()})`;
+  $("rTitle").textContent = test.name;
   $("rBtns").hidden = test.kind !== "prompt"; $("rGrid").hidden = test.kind === "delay"; $("rGrid").innerHTML = ""; shownNeck = null; delete $("rGrid").dataset.start; $("rBig").textContent = "";
   $("rBar").style.width = "0"; $("rSay").textContent = ""; $("rSay").className = "say"; $("rWhere").textContent = "";
   $("rStop").focus();
   keepAwake();
   try {
     await ctx.resume();
-    if (s.place === "far") for (let i = 10; i > 0; i--) { $("rBig").textContent = i; $("rWhere").textContent = "Get into place"; await sleep(1000); }
-    await { delay: runDelay, prompt: runPrompt, steady: runSteady }[test.kind](test, s, a);
+    await { delay: runDelay, prompt: runPrompt, steady: runSteady }[test.kind](test, s, a, base, parts);
   } catch (e) {
     a.stopped = true;
     if (!(e instanceof Stopped)) { a.error = String(e && e.message); run.why = "Something went wrong: " + a.error; }
@@ -175,8 +195,8 @@ async function start(test) {
 function alertLine(text) { $("micMsg").textContent = text; $("micMsg").scrollIntoView({ block: "center" }); }
 
 async function runDelay(test, s, a) {
-  $("rBig").textContent = "Shh"; $("rWhere").textContent = s.out === "headphones" ? "Hold one earphone against the tablet's mic" : "Media volume up, keep quiet for 15 seconds";
-  await sleep(s.out === "headphones" ? 4000 : 1500);
+  $("rBig").textContent = "Shh"; $("rWhere").textContent = "Media volume up, keep quiet for 15 seconds";
+  await sleep(1500);
   const N = 20, GAP = 0.6, t0 = ctx.currentTime + 0.5, times = range(0, N - 1).map((i) => t0 + i * GAP);
   record = [];
   scheduleClicks(times);
@@ -196,18 +216,19 @@ async function runDelay(test, s, a) {
   a.pass = ok.length === N && a.worstMs <= 5;
 }
 
-async function runPrompt(test, s, a) {
-  a.items = []; a.retakes = 0; a.ignored = 0;
+async function runPrompt(test, s, a, base, parts) {
+  const order = parts || range(0, test.items.length - 1);
+  a.items = base ? base.items.slice() : []; a.retakes = 0; a.ignored = 0;
   const wrongTest = test.id === "wrong", loud = [];
   let last = null, silent = 0;
-  for (let i = 0; i < test.items.length; ) {
-    const it = test.items[i];
-    $("rBar").style.width = (i / test.items.length) * 100 + "%";
-    $("rBig").textContent = C.noteName(it.play.midi); $("rBig").dataset.play = it.play.midi; $("rBig").dataset.step = `${i}-${a.retakes}`;
+  for (let p = 0; p < order.length; ) {
+    const i = order[p], it = test.items[i];
+    $("rBar").style.width = (p / order.length) * 100 + "%";
+    $("rBig").textContent = C.noteName(it.play.midi); $("rBig").dataset.play = it.play.midi; $("rBig").dataset.step = `${p}-${a.retakes}`;
     $("rWhere").textContent = where(it.play);
     showSpot(it.play, null);
-    $("rSay").className = "say soft"; $("rSay").textContent = wrongTest ? `The coach expects ${C.noteName(it.expect.midi)}. Play this wrong note instead.` : `Note ${i + 1} of ${test.items.length}. Play it once and let it ring.`;
-    $("rRedo").disabled = i === 0;
+    $("rSay").className = "say soft"; $("rSay").textContent = wrongTest ? `The coach expects ${C.noteName(it.expect.midi)}. Play this wrong note instead.` : `Note ${p + 1} of ${order.length}. Play it once and let it ring.`;
+    $("rRedo").disabled = p === 0;
     const armed = ctx.currentTime;
     const got = await new Promise((res, rej) => {
       const timer = setTimeout(() => res({ silent: true }), 15000);
@@ -224,10 +245,10 @@ async function runPrompt(test, s, a) {
         done({ note: n });
       };
     });
-    if (got.redo) { i--; a.items.pop(); clips.delete(`${a.id}:${i}`); a.retakes++; last = null; continue; }
+    if (got.redo) { p--; if (!base) a.items.pop(); clips.delete(`${a.id}:${order[p]}`); a.retakes++; last = null; continue; }
     const n = got.note || null, verdict = C.judge(it.expect.midi, n);
     const right = wrongTest ? !!n && verdict !== "right" : verdict === "right";
-    a.items.push({ expected: it.expect.midi, played: it.play.midi, heard: n ? n.midi : null, verdict, ok: right, skipped: !!got.skipped, hz: n && n.hz ? +n.hz.toFixed(2) : null, cents: n ? n.cents : null, conf: n ? +n.conf.toFixed(3) : null, level: n ? +n.level.toFixed(4) : null });
+    a.items[i] = { expected: it.expect.midi, played: it.play.midi, heard: n ? n.midi : null, verdict, ok: right, skipped: !!got.skipped, hz: n && n.hz ? +n.hz.toFixed(2) : null, cents: n ? n.cents : null, conf: n ? +n.conf.toFixed(3) : null, level: n ? +n.level.toFixed(4) : null };
     const idx = i;
     if (n) {
       last = n; loud.push(n.level); silent = 0;
@@ -237,19 +258,19 @@ async function runPrompt(test, s, a) {
     $("rSay").textContent = !n ? "Nothing heard" : wrongTest ? (right ? `Caught: heard ${C.noteName(n.midi)}` : "Not caught") : right ? "Right" : `Heard ${n.midi === null ? "a sound with no clear note" : C.noteName(n.midi)}`;
     if (silent >= 3 && !got.skipped) { stopRun("Three notes in a row were not heard, so the test stopped. Turn the bass up or move the tablet closer."); throw new Stopped(); }
     await sleep(1000);
-    i++;
+    p++;
   }
   a.of = test.items.length; a.good = a.items.filter((x) => x.ok).length;
   a.pass = a.good >= test.need;
 }
 
-async function runSteady(test, s, a) {
-  const beat = 60 / test.bpm, N = 32, IN = 4;
-  const seq = range(0, N - 1).map((i) => SCALE[i % 16]);
+async function runSteady(test, s, a, base, parts) {
+  const idx = parts || range(0, 31), beat = 60 / test.bpm, N = idx.length, IN = 4;
+  const seq = idx.map((i) => SCALE[i % 16]);
   const spots = seq.map(natural), FR = range(0, 5);
   showSpot(spots[0], spots[1], FR);
-  $("rBig").textContent = "E1"; $("rWhere").innerHTML = `<b>${where(spots[0])}</b><span class="nx">first note, after 4 clicks</span>`;
-  await sleep(s.place === "far" ? 500 : 3500);
+  $("rBig").textContent = C.noteName(seq[0]); $("rGrid").dataset.seq = seq.join(","); $("rWhere").innerHTML = `<b>${where(spots[0])}</b><span class="nx">first note, after 4 clicks</span>`;
+  await sleep(3500);
   const d = latest("delay|" + s.out);
   const delay = d && d.typicalMs !== null ? d.typicalMs / 1000 : null;
   const t0 = ctx.currentTime + 0.3 + IN * beat, notes = [], cut = new Map();
@@ -282,19 +303,36 @@ async function runSteady(test, s, a) {
   const r = C.scoreRun(seq.map((midi, i) => ({ midi, t: t0 + i * beat })), notes.map((n) => ({ ...n, src: n, t: n.t - used })), beat);
   const round = (v, p) => (v === null || v === undefined ? null : +v.toFixed(p));
   Object.assign(a, { bpm: test.bpm, delayMs: round(used * 1000, 1), delayMeasured: delay !== null, delayFromThisVisit: !!d && d.session === session });
-  ["expected", "right", "onTime", "wrongOctave", "softAttack", "wrong", "missed", "extra"].forEach((k) => (a[k] = r[k]));
-  a.meanMs = round(r.meanMs, 1); a.spreadMs = round(r.spreadMs, 1); a.cleanScore = round(r.cleanScore, 3);
-  a.items = r.beats.map((b) => ({ expected: b.expected, heard: b.heard, verdict: b.verdict, ms: round(b.ms, 0), soft: !!b.soft, cents: b.note && b.note.midi !== null ? b.note.cents : null, conf: b.note ? round(b.note.conf, 2) : null, level: b.note ? round(b.note.level, 4) : null }));
-  a.extras = r.extras.map((n) => ({ heard: n.midi, atBeat: round((n.t - t0) / beat, 2), level: round(n.level, 4), rise: round(n.rise, 2), soft: n.soft }));
+  const fresh = r.beats.map((b) => ({ expected: b.expected, heard: b.heard, verdict: b.verdict, ms: round(b.ms, 0), soft: !!b.soft, cents: b.note && b.note.midi !== null ? b.note.cents : null, conf: b.note ? round(b.note.conf, 2) : null, level: b.note ? round(b.note.level, 4) : null }));
+  // put the repeated beats back in their place; everything else stays as it was in the earlier run
+  a.items = base ? base.items.slice() : [];
+  fresh.forEach((x, k) => (a.items[idx[k]] = x));
+  const home = (b) => { const k = Math.max(0, Math.min(N - 1, Math.round(b))); return idx[k] + (b - k); };
+  const kept = base ? base.extras.filter((x) => !idx.includes(Math.max(0, Math.min(31, Math.round(x.atBeat))))) : [];
+  a.extras = r.extras.map((n) => ({ heard: n.midi, atBeat: round(home((n.t - t0) / beat), 2), level: round(n.level, 4), rise: round(n.rise, 2), soft: n.soft })).concat(kept);
+  recount(a);
   a.weakBumps = notes.filter((n) => n.weak).length;
-  r.beats.forEach((b, i) => { if (b.note && b.verdict !== "right" && cut.get(b.note.src)) clips.set(`${a.id}:${i}`, cut.get(b.note.src)); });
+  r.beats.forEach((b, i) => { if (b.note && b.verdict !== "right" && cut.get(b.note.src)) clips.set(`${a.id}:${idx[i]}`, cut.get(b.note.src)); });
   r.extras.forEach((n, i) => { if (cut.get(n.src)) clips.set(`${a.id}:extra${i}`, cut.get(n.src)); });
-  a.heardNotes = N - r.missed;
-  a.pass = a.heardNotes < 24 ? null : r.extra <= 1;
+  a.heardNotes = 32 - a.missed;
+  a.pass = a.heardNotes < 24 ? null : a.extra <= 1;
+}
+function recount(a) {
+  const tol = C.toleranceMs(60000 / a.bpm), n = (f) => a.items.filter(f).length, round = (v, p) => (v === null ? null : +v.toFixed(p));
+  const onTime = (x) => Math.abs(x.ms) <= tol;
+  a.expected = a.items.length;
+  a.right = n((x) => x.verdict === "right"); a.onTime = n((x) => x.verdict === "right" && onTime(x));
+  a.wrongOctave = n((x) => x.verdict === "octave"); a.softAttack = n((x) => x.soft);
+  a.wrong = n((x) => x.verdict === "wrong" || x.verdict === "unclear"); a.missed = n((x) => x.verdict === "missed"); a.extra = a.extras.length;
+  const devs = a.items.filter((x) => (x.verdict === "right" || x.verdict === "octave") && !x.soft).map((x) => x.ms);
+  a.meanMs = round(C.mean(devs), 1); a.spreadMs = round(C.spread(devs), 1);
+  const pts = a.items.reduce((t, x) => t + (x.verdict === "right" ? (onTime(x) && !x.soft ? 1 : 0.5) : x.verdict === "octave" ? 0.5 : 0), 0);
+  a.cleanScore = round(Math.max(0, (pts - a.extra / 2) / a.expected), 3);
 }
 
 /* ---- results ---- */
-function line(test, a) {
+function line(test, a) { return summary(test, a) + (a.round > 1 ? ", after repeating missed parts" : ""); }
+function summary(test, a) {
   if (test.kind === "delay") return a.heard < a.of ? `${a.heard} of ${a.of} clicks heard` : `Delay ${a.typicalMs.toFixed(0)} ms, off by ${a.worstMs.toFixed(1)} ms at most`;
   if (test.kind === "prompt") return `${a.good} of ${a.of} ${test.id === "wrong" ? "caught" : "right"}`;
   if (a.pass === null) return `Only ${a.heardNotes} of 32 notes heard`;
@@ -320,7 +358,7 @@ function showResult(test, a) {
   $("sStamp").className = "stamp " + (a.pass ? "ok" : "no");
   $("sLine").textContent = line(test, a);
   let note = "", chips = [];
-  if (test.kind === "delay") note = a.pass ? "Click timing on this output can be trusted." : a.heard < a.of ? (setup().out === "headphones" ? "Hold the earphone right on the mic and turn the media volume up, then run again." : "Turn the media volume up, or unplug headphones, then run again.") : "The delay jumps around. Close other apps and run it again.";
+  if (test.kind === "delay") note = a.pass ? "Click timing on this output can be trusted." : a.heard < a.of ? "Turn the media volume up, then run again." : "The delay jumps around. Close other apps and run it again.";
   else if (test.kind === "prompt") {
     chips = a.items.filter((x) => !x.ok).map((x) => [test.id === "wrong" ? `Played ${C.noteName(x.played)}, accepted as ${C.noteName(x.expected)}` : `${C.noteName(x.expected)}: ${x.skipped ? "skipped" : x.verdict === "missed" ? "not heard" : "heard " + (x.heard === null ? "no clear note" : C.noteName(x.heard))}`, 1]);
     note = a.pass && !chips.length ? "Nothing was misread." : "What was misread:";
@@ -335,7 +373,12 @@ function showResult(test, a) {
   $("sNext").hidden = !next;
   if (next) { $("sNext").textContent = "Next: " + next.name; $("sNext").onclick = () => start(next); }
   $("sAgain").onclick = () => start(test);
-  (next ? $("sNext") : $("sDone")).focus();
+  const rep = repeatButton(test, a);
+  $("sRepeat").replaceChildren(...(rep ? [rep] : []));
+  if (rep && !a.pass) rep.className = "go";
+  $("sNext").className = rep && !a.pass ? "" : "go";
+  $("sAsk").onclick = () => askOpen(test, a);
+  (rep && !a.pass ? rep : next ? $("sNext") : $("sDone")).focus();
   drawHome();
 }
 $("sDone").onclick = () => { $("res").hidden = true; $("page").inert = false; drawHome(); };
@@ -343,14 +386,6 @@ $("rStop").onclick = () => stopRun("");
 
 function drawHome() {
   const s = setup();
-  $("setups").innerHTML = "";
-  SETUPS.forEach((x) => {
-    const b = document.createElement("button");
-    b.innerHTML = `<b>${x.name}</b>${x.tip}`;
-    b.setAttribute("aria-pressed", x.id === s.id);
-    b.onclick = () => { store.setup = x.id; persist(); drawHome(); $("setups").children[SETUPS.indexOf(x)].focus(); };
-    $("setups").append(b);
-  });
   $("tests").innerHTML = "";
   TESTS.filter((t) => t.on(s)).forEach((t) => {
     const a = latest(t.key(s)), li = document.createElement("li");
@@ -363,12 +398,11 @@ function drawHome() {
     b.setAttribute("aria-label", `${b.textContent}: ${t.name}`);
     if (!a && coach) b.className = "go";
     b.onclick = () => start(t);
-    li.append(b); $("tests").append(li);
+    const box = document.createElement("div"); box.className = "tb"; box.append(b);
+    const rep = repeatButton(t, a);
+    if (rep) { if (!a.pass) rep.className = "go"; box.append(rep); }
+    li.append(box); $("tests").append(li);
   });
-  $("sum").innerHTML = SETUPS.map((x) => {
-    const l = TESTS.filter((t) => t.on(x)), done = l.map((t) => latest(t.key(x)));
-    return `<tr><td>${x.name}</td><td>${done.filter((a) => a && a.pass).length} of ${l.length}</td><td>${done.filter((a) => !a).length}</td></tr>`;
-  }).join("");
   $("save").disabled = !store.attempts.length; $("share").disabled = !store.attempts.length;
 }
 
@@ -458,7 +492,7 @@ function results() {
   const out = {
     app: "bassman-mictest", version: VERSION, exportedAt: new Date().toISOString(), device,
     audio: ctx ? { sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, mic: micInfo } : null,
-    attempts: store.attempts
+    listening: prefs.listening, feedback: store.feedback || [], attempts: store.attempts
   };
   if ($("clips").checked) out.clips = { rate: coach ? coach.sampleRate : ctx ? ctx.sampleRate / 4 : null, list: [...clips].slice(-80).map(([id, f]) => ({ id, ...b64(f) })) };
   return JSON.stringify(out);

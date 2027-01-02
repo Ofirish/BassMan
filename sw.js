@@ -1,8 +1,8 @@
 // Network first, so a new version shows up as soon as the tablet is online. Offline, the saved copy is used.
 // Only BassMan's own caches are ever deleted: other apps share this github.io address.
 const PREFIX = "bassman-";
-const CACHE = PREFIX + "v0.5.0";
-const FILES = ["./", "./index.html", "./mic-test.html", "./mic-test.js", "./app.js", "./coach.js", "./manifest.webmanifest",
+const CACHE = PREFIX + "v0.6.0";
+const FILES = ["./", "./index.html", "./mic-test.html", "./mic-test.js", "./app.js", "./claude.js", "./coach.js", "./manifest.webmanifest",
   "./fonts/anton-latin-400-normal.woff2", "./fonts/barlow-latin-500-normal.woff2", "./fonts/barlow-latin-700-normal.woff2",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png"];
 self.addEventListener("install", (e) => {
