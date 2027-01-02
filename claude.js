@@ -157,7 +157,10 @@ async function send(text) {
 
 function askDraw() {
   $("keyForm").hidden = !!apiKey;
-  $("askMain").hidden = !apiKey;
+  $("keyOpts").hidden = !apiKey;
+  $("freeRow").hidden = !!apiKey;
+  $("askSend").textContent = apiKey ? "Send" : navigator.share ? "Send to Claude app" : "Copy for Claude";
+  $("askCopy").hidden = !navigator.share;
   $("askAbout").textContent = about ? `About: ${about.test.name}. ${line(about.test, about.a)}.` : "Say what you played, what you saw, and what your tuner says.";
   $("lisReset").hidden = prefs.listening.lowNotes === "normal" && prefs.listening.quiet === "normal";
 }
@@ -165,7 +168,7 @@ function askOpen(test, a) {
   about = test ? { test, a } : null;
   askDraw();
   $("ask").showModal();
-  (apiKey ? $("askIn") : $("keyIn")).focus();
+  $("askIn").focus();
 }
 $("askBtn").onclick = () => askOpen();
 $("askClose").onclick = () => $("ask").close();
@@ -182,7 +185,27 @@ $("keyForm").onsubmit = (e) => {
 };
 $("keyDrop").onclick = () => { apiKey = ""; try { localStorage.removeItem(KEY_AT); } catch (e) { /* nothing stored */ } $("askMsg").textContent = ""; askDraw(); };
 $("lisReset").onclick = () => { setListen({ lowNotes: "normal", quiet: "normal" }); askDraw(); };
-$("askForm").onsubmit = (e) => { e.preventDefault(); send($("askIn").value.trim()); };
+$("askForm").onsubmit = (e) => { e.preventDefault(); const t = $("askIn").value.trim(); if (apiKey) send(t); else handOver(t, !!navigator.share); };
+$("askCopy").onclick = () => handOver($("askIn").value.trim(), false);
+
+// Without a key: pass the message and the results to the player's own Claude app, or to the clipboard
+async function handOver(text, share) {
+  if (!text) { $("askMsg").textContent = "Write what went wrong first."; $("askIn").focus(); return; }
+  const results = TESTS.map((t) => [t, latest(t.key(setup()))]).filter(([, a]) => a).map(([t, a]) => describe(t, a));
+  if (about && !results.some((r) => r.when === about.a.at)) results.unshift(describe(about.test, about.a));
+  const full = `Feedback from BassMan, my bass practice app (Ofirish/BassMan, v${VERSION}):\n\n${text}\n\nFind the likely cause in the test results below and tell me briefly what to do. My own tuner is more reliable than the app. A small mic can hear an overtone instead of a low note, so E1 may read as E2 or B2.\n\n${about ? `About: ${about.test.name}\n` : ""}Listening: ${JSON.stringify(prefs.listening)}\nDevice: ${device.model || "unknown"}\nResults: ${JSON.stringify(results)}`;
+  try {
+    if (share) await navigator.share({ text: full }); else await navigator.clipboard.writeText(full);
+  } catch (e) {
+    if (e.name !== "AbortError") $("askMsg").textContent = share ? "Sharing didn't work here. Use Copy instead." : "Copying was blocked. Use Save results file instead.";
+    return;
+  }
+  (store.feedback = store.feedback || []).push({ at: new Date().toISOString(), version: VERSION, about: about ? { test: about.test.id, attempt: about.a.id } : null, listening: { ...prefs.listening }, player: text, claude: null });
+  persist(); drawHome();
+  $("askIn").value = ""; $("askMsg").textContent = "";
+  bubble(text, true);
+  bubble(share ? "Sent. Read the answer in the Claude app." : "Copied. Paste it into a Claude chat.", false);
+}
 if (["claude-sonnet-5-6", "claude-haiku-5-5"].includes(prefs.model)) $("askModel").value = prefs.model;
 $("askModel").onchange = () => { prefs.model = $("askModel").value; savePrefs(); };
 addEventListener("hashchange", () => { if ($("ask").open) $("ask").close(); });

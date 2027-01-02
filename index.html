@@ -209,7 +209,7 @@ dialog>button b{display:block}
   <div class="top"><h2 id="setH">Settings</h2><button id="setClose">Close</button></div>
   <button id="sMic"><b>Mic calibration</b>Check that the tablet hears your bass and your timing.</button>
   <button id="sTune"><b>Tuner</b>Tune the four strings. Uses the mic.</button>
-  <button id="sAskBtn"><b>Claude feedback</b>Say what the app got wrong. Uses your own Claude API key.</button>
+  <button id="sAskBtn"><b>Claude feedback</b>Say what the app got wrong, and send it to Claude with your results.</button>
   <button id="sFull"><b>Full screen</b>Hide the browser and system bars.</button>
   <button id="sSave"><b>Save a backup</b>Download your practice history as a file.</button>
   <button id="sLoad"><b>Load a backup</b>Adds what is missing. Nothing is removed or doubled.</button>
@@ -218,21 +218,24 @@ dialog>button b{display:block}
 </dialog>
 <dialog id="ask" aria-labelledby="askH">
   <div class="top"><h2 id="askH">Tell Claude</h2><button id="askClose">Close</button></div>
-  <form id="keyForm">
-    <p>Paste a Claude API key from platform.claude.com. Use one made just for BassMan, with a low spending limit.</p>
-    <input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Claude API key" placeholder="sk-ant-...">
-    <label class="tick"><input type="checkbox" id="keyKeep" checked><span>Remember it on this device. Your other apps on ofirish.github.io could read it too. It is never put in backups or results files.</span></label>
-    <button class="go">Use this key</button>
-  </form>
   <div id="askMain">
     <p class="soft" id="askAbout"></p>
     <div id="askLog" role="log" aria-live="polite"></div>
     <form id="askForm"><textarea id="askIn" rows="2" dir="auto" aria-label="What went wrong" placeholder="My tuner says E, but the app says B2"></textarea><button class="go" id="askSend">Send</button></form>
     <p id="askMsg" class="no" role="alert"></p>
-    <details><summary>Model, key and what is sent</summary>
+    <div class="row" id="freeRow"><button id="askCopy" type="button">Copy instead</button></div>
+    <details><summary>Key and what is sent</summary>
+  <form id="keyForm">
+    <p>Optional: with a paid Claude API key, answers appear right here. Without one, your message goes to the Claude app, which your normal plan covers. Paste a key from platform.claude.com. Use one made just for BassMan, with a low spending limit.</p>
+    <input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Claude API key" placeholder="sk-ant-...">
+    <label class="tick"><input type="checkbox" id="keyKeep" checked><span>Remember it on this device. Your other apps on ofirish.github.io could read it too. It is never put in backups or results files.</span></label>
+    <button class="go">Use this key</button>
+  </form>
+      <div id="keyOpts">
       <p>Each message sends your words, this chat and your latest test results (notes, timing, loudness, device model) to Anthropic, paid by your key. No sound is sent.</p>
       <label>Model <select id="askModel"><option value="claude-sonnet-5-6">Sonnet 5.6, better answers</option><option value="claude-haiku-5-5">Haiku 5.5, cheapest</option></select></label>
       <div class="row" style="margin-top:10px"><button id="keyDrop" type="button">Remove the key</button><button id="lisReset" type="button">Reset listening</button></div>
+      </div>
     </details>
   </div>
 </dialog>
