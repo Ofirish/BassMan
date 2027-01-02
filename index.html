@@ -67,7 +67,8 @@ dialog#ask{width:min(820px,calc(100vw - 16px));margin:8px auto auto;max-height:c
 #ask form{display:grid;gap:10px}
 #ask input[type=password],#ask textarea,#ask select{font:500 17px/1.4 Barlow,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:10px;width:100%;min-height:48px}
 #ask select{width:auto}
-#askForm{grid-template-columns:1fr auto;align-items:end}
+#askForm{grid-template-columns:1fr auto}
+.sendCol{display:grid;gap:8px;align-content:start}
 #askLog{display:grid;gap:10px;margin-bottom:12px}
 #askLog .msg{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 12px;border-radius:6px;background:var(--card);border:1px solid var(--line);margin-right:28px}
 #askLog .me{background:var(--ink);color:var(--paper);margin:0 0 0 28px}
@@ -223,10 +224,9 @@ dialog>button b{display:block}
   <div class="top"><h2 id="askH">Tell Claude</h2><button id="askClose">Close</button></div>
   <div id="askMain">
     <p class="soft" id="askAbout"></p>
-        <form id="askForm"><textarea id="askIn" rows="2" dir="auto" aria-label="What went wrong" placeholder="My tuner says E, but the app says B2"></textarea><button class="go" id="askSend">Send</button></form>
+        <form id="askForm"><textarea id="askIn" rows="2" dir="auto" aria-label="What went wrong" placeholder="My tuner says E, but the app says B2"></textarea><div class="sendCol"><button class="go" id="askSend">Send</button><button id="askCopy" type="button">Copy instead</button></div></form>
     <p id="askMsg" class="no" role="alert"></p>
     <div id="askLog" role="log" aria-live="polite"></div>
-    <div class="row" id="freeRow"><button id="askCopy" type="button">Copy instead</button></div>
     <details><summary>Key and what is sent</summary>
   <form id="keyForm">
     <p>Optional: with a paid Claude API key, answers appear right here. Without one, your message goes to the Claude app, which your normal plan covers. Paste a key from platform.claude.com. Use one made just for BassMan, with a low spending limit.</p>

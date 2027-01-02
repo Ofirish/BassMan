@@ -158,9 +158,9 @@ async function send(text) {
 function askDraw() {
   $("keyForm").hidden = !!apiKey;
   $("keyOpts").hidden = !apiKey;
-  $("freeRow").hidden = !!apiKey;
   $("askSend").textContent = apiKey ? "Send" : navigator.share ? "Send to Claude app" : "Copy for Claude";
-  $("askCopy").hidden = !navigator.share;
+  $("askCopy").hidden = !!apiKey || !navigator.share;
+  if (!apiKey) $("askLog").replaceChildren();
   $("askAbout").textContent = about ? `About: ${about.test.name}. ${line(about.test, about.a)}.` : "Say what you played and what your tuner says, or just send the results.";
   $("lisReset").hidden = prefs.listening.lowNotes === "normal" && prefs.listening.quiet === "normal";
 }
@@ -209,7 +209,7 @@ async function handOver(text, share) {
   (store.feedback = store.feedback || []).push({ at: new Date().toISOString(), version: VERSION, about: about ? { test: about.test.id, attempt: about.a.id } : null, listening: { ...prefs.listening }, player: text, claude: null });
   persist(); drawHome();
   $("askIn").value = ""; $("askMsg").textContent = "";
-  bubble(text, true);
+  $("askLog").replaceChildren();
   bubble(share ? "Sent. Read the answer in the Claude app." : "Copied. Paste it into a Claude chat.", false);
 }
 if (["claude-sonnet-5-6", "claude-haiku-5-5"].includes(prefs.model)) $("askModel").value = prefs.model;

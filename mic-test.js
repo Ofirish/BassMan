@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.6.4";
+const VERSION = "0.6.5";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -255,7 +255,7 @@ async function runPrompt(test, s, a, base, parts) {
     tries = 0;
     const n = got.note || null, verdict = C.judge(it.expect.midi, n);
     const right = wrongTest ? !!n && verdict !== "right" : verdict === "right";
-    a.items[i] = { expected: it.expect.midi, played: it.play.midi, heard: n ? n.midi : null, verdict, ok: right, skipped: !!got.skipped, hz: n && n.hz ? +n.hz.toFixed(2) : null, cents: n ? n.cents : null, conf: n ? +n.conf.toFixed(3) : null, level: n ? +n.level.toFixed(4) : null };
+    a.items[i] = { expected: it.expect.midi, played: it.play.midi, heard: n ? (verdict === "right" ? it.expect.midi : n.midi) : null, octaveGuess: n && n.alt === it.expect.midi && n.midi !== n.alt, verdict, ok: right, skipped: !!got.skipped, hz: n && n.hz ? +n.hz.toFixed(2) : null, cents: n ? n.cents : null, conf: n ? +n.conf.toFixed(3) : null, level: n ? +n.level.toFixed(4) : null };
     const idx = i;
     if (n) {
       last = n; loud.push(n.level); silent = 0;

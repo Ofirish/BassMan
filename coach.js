@@ -77,6 +77,13 @@
         if (low > (k === 2 ? tune.dip2 : tune.dip) && depth(m) < low * tune.ratio) { best = m; low = depth(m); }
       }
     }
+    // not sure enough here, but the octave below fits better: the caller can look for its own overtones
+    let lower = false;
+    if (best * 2.04 <= tauMax && low > 0.004) {
+      let m = Math.floor(best * 1.96);
+      for (let tau = m; tau <= Math.ceil(best * 2.04); tau++) if (c[tau] < c[m]) m = tau;
+      lower = depth(m) < low * 0.6;
+    }
     const a = c[best - 1];
     const b = c[best];
     const g = c[best + 1];
@@ -84,7 +91,7 @@
     const shift = den !== 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - g)) / den)) : 0;
     const hz = sr / (best + shift);
     if (hz < minHz * 0.95 || hz > maxHz * 1.05) return null;
-    return { hz, conf: Math.max(0, 1 - b) };
+    return { hz, conf: Math.max(0, 1 - b), lower };
   }
 
   // Turns a stream of (already low-passed) samples into note onsets with a pitch.
@@ -172,8 +179,22 @@
     }
     // BassMan: one early look at a note can catch the attack or another string. Take a first reading,
     // hold the note, read again while it rings (up to 0.32 s or the next pluck), then go with the majority.
+    // Is the note really f, heard an octave high? Then f's odd overtones (1, 3, 5, 7) start with this pluck.
+    // If they were there before it, they belong to another string that was still ringing.
+    function octaveBelow(onset, f) {
+      const W = Math.round(sr * 0.09), gap = Math.round(sr * 0.012);
+      const before = copyOut(onset - gap - W, W), after = copyOut(onset + SKIP, W);
+      const amp = (x, hz) => {
+        let re = 0, im = 0;
+        for (let i = 0; i < W; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / W), w = (2 * Math.PI * hz * i) / sr; re += x[i] * h * Math.cos(w); im += x[i] * h * Math.sin(w); }
+        return Math.hypot(re, im);
+      };
+      const top = Math.max(amp(after, 2 * f), amp(after, 4 * f));
+      return [1, 3, 5, 7].filter((k) => { const a = amp(after, k * f); return a > top * 0.025 && a > 2 * amp(before, k * f); }).length >= 2;
+    }
     function readHeld(from, len) {
       const r = len > 0 ? pitchAt(from, len) : null;
+      if (r && r.lower && octaveBelow(st.held.p.n, r.hz / 2)) r.maybeLow = true;
       st.held.reads.push(r ? { ...r, ...coachFreqToPc(r.hz) } : null);
       st.held.nextN = st.n + Math.round(sr * 0.05);
     }
@@ -193,8 +214,10 @@
       const p = h.p, votes = new Map();
       h.reads.forEach((r) => {
         if (!r) return;
-        const v = votes.get(r.midi) || { sum: 0, best: r };
+        const v = votes.get(r.midi) || { sum: 0, best: r, n: 0, low: 0 };
         v.sum += r.conf;
+        v.n++;
+        if (r.maybeLow) v.low++;
         if (r.conf >= v.best.conf) v.best = r;
         votes.set(r.midi, v);
       });
@@ -213,7 +236,7 @@
       st.glide = null;
       st.okEnd = st.n;
       cb.onNote &&
-        cb.onNote({ t: st.t0 + p.n / sr, hz: r ? r.hz : null, pc: r ? r.pc : null, cents: r ? r.cents : 0, midi: r ? r.midi : null, conf: r ? r.conf : 0, level: p.level, rise: p.rise, weak, soft: false, n: p.n });
+        cb.onNote({ t: st.t0 + p.n / sr, hz: r ? r.hz : null, pc: r ? r.pc : null, cents: r ? r.cents : 0, midi: r ? r.midi : null, alt: r && win.low * 2 >= win.n ? r.midi - 12 : null, conf: r ? r.conf : 0, level: p.level, rise: p.rise, weak, soft: false, n: p.n });
     }
     function onHop() {
       // sliding loudness over ~25 ms (one period of low E), so a held note reads as one smooth level
@@ -461,7 +484,9 @@
   function judge(expected, heard) {
     if (!heard) return "missed";
     if (heard.midi === null) return "unclear";
-    if (heard.midi === expected) return "right";
+    // alt: the same note an octave lower, whose own overtones started with this pluck. A small mic can
+    // lose the bottom of the note, so when the octave is in doubt the note that was asked for counts.
+    if (heard.midi === expected || heard.alt === expected) return "right";
     return (heard.midi - expected) % 12 === 0 ? "octave" : "wrong";
   }
 
@@ -486,7 +511,7 @@
       const ms = (m.h.t - e.t) * 1000;
       const onTime = Math.abs(ms) <= tol;
       const points = m.v === "right" ? (onTime && !m.h.soft ? 1 : 0.5) : m.v === "octave" ? 0.5 : 0;
-      return { expected: e.midi, heard: m.h.midi, verdict: m.v, ms, onTime, soft: !!m.h.soft, points, note: m.h };
+      return { expected: e.midi, heard: m.v === "right" ? e.midi : m.h.midi, verdict: m.v, ms, onTime, soft: !!m.h.soft, points, note: m.h };
     });
     const n = (f) => beats.filter(f).length;
     const devs = beats.filter((b) => (b.verdict === "right" || b.verdict === "octave") && !b.soft).map((b) => b.ms);
@@ -517,6 +542,7 @@
     const off = STRINGS.map((s) => 1200 * Math.log2(hz / (440 * 2 ** ((s.midi - 69) / 12))));
     let i = locked;
     if (i === null || i === undefined) { i = 0; off.forEach((c, k) => { if (Math.abs(c) < Math.abs(off[i])) i = k; }); }
+    if ((locked === null || locked === undefined) && off[3] > 250 && hz / 2 > 27) return tuneAdvice(hz / 2, null); // above every open string: an overtone
     let cents = off[i];
     if (Math.abs(cents - 1200) < 60) cents -= 1200; // the first overtone of the right string
     const s = STRINGS[i].name, a = Math.abs(cents), low = cents < 0, turn = low ? "Tighten" : "Loosen";

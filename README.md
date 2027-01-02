@@ -2,7 +2,7 @@
 
 A bass practice game that scores real playing through the tablet's microphone. No account, no server, no analytics.
 
-**v0.6.4: mic calibration (Phase 1a), a tuner and silent practice.** Calibration checks whether the tablet hears a bass well enough to score it fairly. Scoring and medals come after those results.
+**v0.6.5: mic calibration (Phase 1a), a tuner and silent practice.** Calibration checks whether the tablet hears a bass well enough to score it fairly. Scoring and medals come after those results.
 
 | File | What it is |
 | --- | --- |
