@@ -125,6 +125,7 @@ async function practise(title, fn) {
   if (job || run || tuner) return;
   job = { stop: null, done: false };
   practising = true;
+  $("pPlay").hidden = $("pOver").hidden = true;
   $("page").inert = true;
   $("play").hidden = false;
   $("pTitle").textContent = title;
@@ -147,7 +148,7 @@ async function practise(title, fn) {
 }
 const stopJob = () => { if (job && job.stop) job.stop(); };
 $("pStop").onclick = stopJob;
-document.addEventListener("visibilitychange", () => { if (document.hidden && job && !job.done) stopJob(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && job && !job.done) { if (job.pause) job.pause(); else stopJob(); } });
 // Shows the choices after a run and waits for one
 function choose(list) {
   job.done = true;
@@ -203,11 +204,12 @@ function tapFrets() {
       x.classList.remove("good", "bad");
       if (pcs.includes(midiAt(x) % 12)) { x.classList.add("note"); x.textContent = pcName(midiAt(x)); } else x.textContent = "";
     });
-    return choose([["Tap again", tapFrets], ["Play this scale", playAlong]]);
+    return choose([["Tap again", tapFrets], ["Play this scale", () => playAlong(false)]]);
   });
 }
 
-function playAlong() {
+// Opens paused, so the neck can be used for free practice; auto starts right away (after a finished run)
+function playAlong(auto) {
   const sc = scaleNow(), bpm = prefs.bpm, beat = 60 / bpm, seq = sc.seq.concat(sc.seq), N = seq.length, IN = 4;
   const spot = (n) => where({ string: STR[n.s][0], fret: n.f });
   practise(`${sc.name}, ${bpm} BPM`, async () => {
@@ -217,32 +219,57 @@ function playAlong() {
     $("pBig").textContent = "Ready";
     $("pSay").textContent = `Starts on ${spot(seq[0])}. Count-in is 4 beats.`;
     const loud = prefs.click;
-    if (loud) { ctx = ctx || new AudioContext({ latencyHint: "interactive" }); await ctx.resume(); }
-    await wait(1800);
-    const clock = loud ? () => ctx.currentTime - (ctx.outputLatency || 0) : () => performance.now() / 1000;
-    const t0 = (loud ? ctx.currentTime : clock()) + 0.2 + IN * beat;
-    if (loud) scheduleClicks(range(-IN, N - 1).map((i) => t0 + i * beat), 4);
-    for (let shown = -99; clock() < t0 + N * beat; ) {
-      const i = Math.floor((clock() - t0) / beat);
-      if (i !== shown && i < N && i >= -IN) {
-        shown = i;
-        cells.forEach((b) => b.classList.remove("now", "next"));
-        if (i < 0) { $("pBig").textContent = i + IN + 1; cell(seq[0]).classList.add("next"); }
-        else {
-          const next = seq[i + 1];
-          if (next) cell(next).classList.add("next");
-          cell(seq[i]).classList.add("now");
-          $("pBig").textContent = pcName(seq[i].midi);
-          $("pSay").innerHTML = `<b>${spot(seq[i])}</b><span class="nx">${next ? `then ${pcName(next.midi)}, ${spot(next)}` : "last note"}</span>`;
-          $("pBar").style.width = ((i + 1) / N) * 100 + "%";
-        }
+    let at = 0, playing = !!auto, wake = null; // at: the note to play next
+    const buttons = () => { $("pPlay").textContent = playing ? "Pause" : "Play"; $("pOver").hidden = playing || !at; job.done = !playing; };
+    const setPlaying = (on) => { playing = on; buttons(); if (on && wake) wake(); };
+    const show = (k) => {
+      const next = seq[k + 1];
+      cells.forEach((b) => b.classList.remove("now", "next"));
+      if (next) cell(next).classList.add("next");
+      cell(seq[k]).classList.add("now");
+      $("pBig").textContent = pcName(seq[k].midi);
+      $("pSay").innerHTML = `<b>${spot(seq[k])}</b><span class="nx">${next ? `then ${pcName(next.midi)}, ${spot(next)}` : "last note"}</span>`;
+      $("pBar").style.width = ((k + 1) / N) * 100 + "%";
+    };
+    $("pPlay").hidden = false;
+    $("pPlay").onclick = () => setPlaying(!playing);
+    $("pOver").onclick = () => { at = 0; $("pBar").style.width = "0"; setPlaying(true); };
+    job.pause = () => setPlaying(false);
+    buttons();
+    $("pPlay").focus();
+    while (at < N) {
+      if (!playing) {
+        killClicks();
+        if (at) show(at);
+        $("pBig").textContent = at ? "Paused" : "Ready";
+        $("pSay").innerHTML = `<b>Practise freely, nothing is running</b><span class="nx">Play ${at ? "goes on from" : "starts on"} ${pcName(seq[at].midi)}, ${spot(seq[at])}, after 4 beats</span>`;
+        await new Promise((res, rej) => { wake = res; job.stop = () => rej(new Stopped()); });
+        wake = null;
+        continue;
       }
-      await wait(10);
+      if (loud) { ctx = ctx || new AudioContext({ latencyHint: "interactive" }); await ctx.resume(); }
+      const clock = loud ? () => ctx.currentTime - (ctx.outputLatency || 0) : () => performance.now() / 1000;
+      const from = at, t0 = (loud ? ctx.currentTime : clock()) + 0.3 + IN * beat; // when note "from" is due
+      if (loud) scheduleClicks(range(-IN, N - 1 - from).map((i) => t0 + i * beat), 4);
+      cells.forEach((b) => b.classList.remove("now", "next"));
+      cell(seq[from]).classList.add("next");
+      $("pSay").innerHTML = `<b>Count-in</b><span class="nx">then ${pcName(seq[from].midi)}, ${spot(seq[from])}</span>`;
+      for (let shown = -99; playing; ) {
+        const i = Math.floor((clock() - t0) / beat);
+        if (from + i >= N) { at = N; break; }
+        if (i !== shown && i >= -IN) {
+          shown = i;
+          if (i < 0) $("pBig").textContent = i + IN + 1;
+          else { at = from + i; show(at); }
+        }
+        await wait(10);
+      }
     }
+    $("pPlay").hidden = $("pOver").hidden = true;
     cells.forEach((b) => b.classList.remove("now", "next"));
     $("pBig").textContent = "Done";
     $("pSay").textContent = "Did you play it?";
-    const go = (d) => () => { setBpm(bpm + d); playAlong(); };
+    const go = (d) => () => { setBpm(bpm + d); playAlong(true); };
     const list = [[bpm < 160 ? `Clean, try ${bpm + 10}` : "Clean, again", { played: true, next: go(bpm < 160 ? 10 : 0) }], ["Not clean, again", { played: true, next: go(0) }]];
     if (bpm > 40) list.push([`Slower, ${bpm - 10}`, { played: true, next: go(-10) }]);
     list.push(["Played it, finish", { played: true, next: null }]);
@@ -253,7 +280,7 @@ function playAlong() {
   });
 }
 $("tapGo").onclick = tapFrets;
-$("playGo").onclick = playAlong;
+$("playGo").onclick = () => playAlong(false);
 
 /* ---- moving around: one page, so full screen stays on ---- */
 function showView() {

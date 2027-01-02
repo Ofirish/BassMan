@@ -91,6 +91,7 @@ dialog .top{display:flex;justify-content:space-between;align-items:center;margin
 dialog .top h2{margin:0}
 dialog>button{display:block;width:100%;text-align:left;font-weight:500;margin-bottom:8px}
 dialog>button b{display:block}
+#pPlay{min-width:104px}
 #play .big{font-size:min(20vh,130px)}
 #play .say{font-size:clamp(18px,3.2vh,26px)}
 .neck{display:grid;gap:4px;width:min(900px,100%)}
@@ -171,10 +172,10 @@ dialog>button b{display:block}
     </section>
     <section class="card">
       <h2>Play along</h2>
-      <p>The neck shows each note on the beat, twice through the scale. Play it unplugged or just finger it.</p>
+      <p>The neck shows each note on the beat, twice through the scale. Play it unplugged or just finger it. Pause any time and the neck stays, so you can practise freely.</p>
       <div class="row tempo"><button id="slower" aria-label="10 BPM slower">−10</button><b id="bpm"></b><button id="faster" aria-label="10 BPM faster">+10</button></div>
       <label class="tick"><input type="checkbox" id="clickOn"><span>Click sound. Leave it off for a silent, visual beat.</span></label>
-      <button class="go" id="playGo">Start playing</button>
+      <button class="go" id="playGo">Open play along</button>
     </section>
     <p id="pMsg" class="no" role="alert"></p>
   </div>
@@ -243,7 +244,7 @@ dialog>button b{display:block}
   </div>
 </dialog>
 <div class="stage" id="play" hidden>
-  <div class="top"><b id="pTitle"></b><button id="pStop">Stop</button></div>
+  <div class="top"><b id="pTitle"></b><button id="pOver" hidden>Start over</button><button class="go" id="pPlay" hidden>Play</button><button id="pStop">Stop</button></div>
   <div class="bar"><i id="pBar"></i></div>
   <div class="mid"><div class="big" id="pBig"></div><div class="say" id="pSay" role="status"></div><div class="neck" id="neck"></div><div class="row" id="pBtns" style="justify-content:center"></div></div>
 </div>
