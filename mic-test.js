@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.6.3";
+const VERSION = "0.6.4";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -220,7 +220,10 @@ async function runPrompt(test, s, a, base, parts) {
   const order = parts || range(0, test.items.length - 1);
   a.items = base ? base.items.slice() : []; a.retakes = 0; a.ignored = 0;
   const wrongTest = test.id === "wrong", loud = [];
-  let last = null, silent = 0;
+  // how loud this player usually is, from earlier runs, so the very first note can be told from a faint hum
+  const usual = C.median(store.attempts.slice(-12).flatMap((x) => x.items || []).filter((x) => x && x.verdict === "right" && x.level).map((x) => x.level)) || 0;
+  let last = null, silent = 0, tries = 0;
+  a.unclearTries = 0;
   for (let p = 0; p < order.length; ) {
     const i = order[p], it = test.items[i];
     $("rBar").style.width = (p / order.length) * 100 + "%";
@@ -229,7 +232,8 @@ async function runPrompt(test, s, a, base, parts) {
     showSpot(it.play, null);
     $("rSay").className = "say soft"; $("rSay").textContent = wrongTest ? `The coach expects ${C.noteName(it.expect.midi)}. Play this wrong note instead.` : `Note ${p + 1} of ${order.length}. Play it once and let it ring.`;
     $("rRedo").disabled = p === 0;
-    const armed = ctx.currentTime;
+    const armed = ctx.currentTime + (p === 0 ? 0.8 : 0.1); // not the tap on the button
+    if (tries) { $("rSay").className = "say no"; $("rSay").textContent = "Two strings at once, or a muffled note. Mute the others and play it again."; }
     const got = await new Promise((res, rej) => {
       const timer = setTimeout(() => res({ silent: true }), 15000);
       const done = (v) => { clearTimeout(timer); onNote = null; res(v); };
@@ -238,14 +242,17 @@ async function runPrompt(test, s, a, base, parts) {
       $("rRedo").onclick = () => done({ redo: true });
       onNote = (n) => {
         if (n.t < armed) return;
-        const typical = C.median(loud) || 0;
+        const typical = loud.length > 2 ? C.median(loud) : usual || C.median(loud) || 0;
         // the previous note still ringing, or a small knock, is not an answer
         const tail = last && n.midi === last.midi && n.rise < 2 && it.expect.midi !== last.midi;
-        if (n.weak || n.soft || tail || (n.midi === null && n.level < typical * 0.35)) { a.ignored++; return; }
+        if (n.weak || n.soft || tail || n.level < typical * 0.12 || (n.midi === null && n.level < typical * 0.35)) { a.ignored++; return; }
         done({ note: n });
       };
     });
     if (got.redo) { p--; if (!base) a.items.pop(); clips.delete(`${a.id}:${order[p]}`); a.retakes++; last = null; continue; }
+    // no clear pitch usually means another string was still ringing: ask again, at most twice
+    if (got.note && got.note.midi === null && tries < 2) { tries++; a.unclearTries++; continue; }
+    tries = 0;
     const n = got.note || null, verdict = C.judge(it.expect.midi, n);
     const right = wrongTest ? !!n && verdict !== "right" : verdict === "right";
     a.items[i] = { expected: it.expect.midi, played: it.play.midi, heard: n ? n.midi : null, verdict, ok: right, skipped: !!got.skipped, hz: n && n.hz ? +n.hz.toFixed(2) : null, cents: n ? n.cents : null, conf: n ? +n.conf.toFixed(3) : null, level: n ? +n.level.toFixed(4) : null };
