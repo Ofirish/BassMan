@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#17130f">
 <title>BassMan</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -61,7 +61,9 @@ label.tick input{width:24px;height:24px;flex:none;accent-color:var(--ink)}
 #run .neck{width:min(760px,100%)}
 #run .neck button{pointer-events:none}
 /* Claude feedback */
-dialog#ask{width:min(640px,calc(100vw - 24px))}
+/* pinned to the top: in full screen the keyboard covers the lower half without the page being told */
+dialog#ask{width:min(820px,calc(100vw - 16px));margin:8px auto auto;max-height:calc(100dvh - 16px);padding:10px 14px}
+#ask .top{margin-bottom:4px}#askAbout{margin-bottom:6px}
 #ask form{display:grid;gap:10px}
 #ask input[type=password],#ask textarea,#ask select{font:500 17px/1.4 Barlow,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:10px;width:100%;min-height:48px}
 #ask select{width:auto}
@@ -221,9 +223,9 @@ dialog>button b{display:block}
   <div class="top"><h2 id="askH">Tell Claude</h2><button id="askClose">Close</button></div>
   <div id="askMain">
     <p class="soft" id="askAbout"></p>
-    <div id="askLog" role="log" aria-live="polite"></div>
-    <form id="askForm"><textarea id="askIn" rows="2" dir="auto" aria-label="What went wrong" placeholder="My tuner says E, but the app says B2"></textarea><button class="go" id="askSend">Send</button></form>
+        <form id="askForm"><textarea id="askIn" rows="2" dir="auto" aria-label="What went wrong" placeholder="My tuner says E, but the app says B2"></textarea><button class="go" id="askSend">Send</button></form>
     <p id="askMsg" class="no" role="alert"></p>
+    <div id="askLog" role="log" aria-live="polite"></div>
     <div class="row" id="freeRow"><button id="askCopy" type="button">Copy instead</button></div>
     <details><summary>Key and what is sent</summary>
   <form id="keyForm">

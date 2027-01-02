@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.6.2";
+const VERSION = "0.6.3";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";

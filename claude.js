@@ -78,7 +78,7 @@ function offer(use) {
     action(`Play ${spots.length === 1 ? where(spots[0]) : `these ${spots.length} notes`} again`, () => {
       use.state = "the player started it";
       const test = { id: "custom", kind: "prompt", name: "Notes to check", about: "", need: spots.length, items: spots.map((p) => ({ expect: p, play: p })), key: (s) => "custom|" + s.place, on: () => false };
-      $("ask").close();
+      askClose();
       $("res").hidden = true;
       $("page").inert = false;
       goTo("mic");
@@ -161,18 +161,24 @@ function askDraw() {
   $("freeRow").hidden = !!apiKey;
   $("askSend").textContent = apiKey ? "Send" : navigator.share ? "Send to Claude app" : "Copy for Claude";
   $("askCopy").hidden = !navigator.share;
-  $("askAbout").textContent = about ? `About: ${about.test.name}. ${line(about.test, about.a)}.` : "Say what you played, what you saw, and what your tuner says.";
+  $("askAbout").textContent = about ? `About: ${about.test.name}. ${line(about.test, about.a)}.` : "Say what you played and what your tuner says, or just send the results.";
   $("lisReset").hidden = prefs.listening.lowNotes === "normal" && prefs.listening.quiet === "normal";
 }
 function askOpen(test, a) {
   about = test ? { test, a } : null;
   askDraw();
   $("ask").showModal();
-  $("askIn").focus();
 }
 $("askBtn").onclick = () => askOpen();
-$("askClose").onclick = () => $("ask").close();
-$("ask").onclick = (e) => { if (e.target === $("ask")) $("ask").close(); };
+// Hiding the keyboard (Back, or a tap outside) must not close the window or lose the text
+let meant = false; // true when the app or the Close button closed it
+const askClose = () => { if ($("ask").open) { meant = true; $("ask").close(); } };
+$("askClose").onclick = askClose;
+$("ask").onclick = (e) => { if (e.target === $("ask")) $("askIn").blur(); };
+$("ask").addEventListener("cancel", (e) => {
+  if (document.activeElement === $("askIn") || $("askIn").value.trim()) { e.preventDefault(); $("askIn").blur(); }
+});
+$("ask").addEventListener("close", () => { if (!meant && $("askIn").value.trim()) { $("ask").showModal(); } meant = false; });
 $("keyForm").onsubmit = (e) => {
   e.preventDefault();
   const k = $("keyIn").value.trim();
@@ -190,7 +196,7 @@ $("askCopy").onclick = () => handOver($("askIn").value.trim(), false);
 
 // Without a key: pass the message and the results to the player's own Claude app, or to the clipboard
 async function handOver(text, share) {
-  if (!text) { $("askMsg").textContent = "Write what went wrong first."; $("askIn").focus(); return; }
+  text = text || "These results look wrong to me."; // typing is optional, the results say most of it
   const results = TESTS.map((t) => [t, latest(t.key(setup()))]).filter(([, a]) => a).map(([t, a]) => describe(t, a));
   if (about && !results.some((r) => r.when === about.a.at)) results.unshift(describe(about.test, about.a));
   const full = `Feedback from BassMan, my bass practice app (Ofirish/BassMan, v${VERSION}):\n\n${text}\n\nFind the likely cause in the test results below and tell me briefly what to do. My own tuner is more reliable than the app. A small mic can hear an overtone instead of a low note, so E1 may read as E2 or B2.\n\n${about ? `About: ${about.test.name}\n` : ""}Listening: ${JSON.stringify(prefs.listening)}\nDevice: ${device.model || "unknown"}\nResults: ${JSON.stringify(results)}`;
@@ -208,4 +214,4 @@ async function handOver(text, share) {
 }
 if (["claude-sonnet-5-6", "claude-haiku-5-5"].includes(prefs.model)) $("askModel").value = prefs.model;
 $("askModel").onchange = () => { prefs.model = $("askModel").value; savePrefs(); };
-addEventListener("hashchange", () => { if ($("ask").open) $("ask").close(); });
+addEventListener("hashchange", () => { askClose(); });
