@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.6.1";
+const VERSION = "0.6.2";
 const C = BassCoach;
 const $ = (id) => document.getElementById(id);
 const KEY = "bassman-mictest";
@@ -521,5 +521,23 @@ $("install").onclick = async () => { if (!installAsk) return; installAsk.prompt(
 
 $("micBtn").onclick = micStart;
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopRun("The test stopped because the page was hidden."); else if (tuner || practising) keepAwake(); });
+// Tap the version number to check for a newer one; tap again to load it
 $("ver").textContent = "v" + VERSION;
+let newVersion = "", verTimer = 0;
+$("ver").onclick = async () => {
+  const say = (t) => { $("ver").textContent = t; clearTimeout(verTimer); verTimer = setTimeout(() => { $("ver").textContent = "v" + VERSION; }, 4000); };
+  if (newVersion) { location.reload(); return; }
+  say("Checking...");
+  try {
+    const r = await fetch("version.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const v = String((await r.json()).version), n = (x) => x.split(".").reduce((a, p) => a * 1000 + Number(p), 0);
+    if (n(v) > n(VERSION)) {
+      newVersion = v; clearTimeout(verTimer);
+      const reg = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration();
+      if (reg) reg.update().catch(() => {});
+      $("ver").textContent = `Update to v${v}`; $("ver").classList.add("new");
+    } else say(`v${VERSION} is the newest`);
+  } catch (e) { say(navigator.onLine ? "Couldn't check, try again" : "Offline, can't check"); }
+};
 drawHome();

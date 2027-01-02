@@ -1,7 +1,7 @@
 // Network first, so a new version shows up as soon as the tablet is online. Offline, the saved copy is used.
 // Only BassMan's own caches are ever deleted: other apps share this github.io address.
 const PREFIX = "bassman-";
-const CACHE = PREFIX + "v0.6.1";
+const CACHE = PREFIX + "v0.6.2";
 const FILES = ["./", "./index.html", "./mic-test.html", "./mic-test.js", "./app.js", "./claude.js", "./coach.js", "./manifest.webmanifest",
   "./fonts/anton-latin-400-normal.woff2", "./fonts/barlow-latin-500-normal.woff2", "./fonts/barlow-latin-700-normal.woff2",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png"];
@@ -13,6 +13,7 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  if (e.request.url.includes("/version.json")) return; // the version check must always ask the server
   e.respondWith(
     fetch(e.request, { cache: "no-cache" }).then((res) => {
       if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy))); }

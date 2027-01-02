@@ -25,7 +25,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 header{background:var(--ink);color:var(--paper);padding:14px max(16px,env(safe-area-inset-left)) 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 header h1{font-size:34px;color:var(--gold)}
 header span{font-size:16px}
-header .ver{opacity:.8}
+header .ver{background:none;border:0;color:var(--paper);font-weight:500;font-size:16px;padding:8px;text-decoration:underline;text-underline-offset:4px;align-self:center}
+header .ver.new{background:var(--gold);color:var(--ink);font-weight:700;text-decoration:none}
 header .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-self:center}
 header .acts button{background:transparent;color:var(--paper);border-color:var(--paper)}
 main{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 40px;display:grid;gap:22px}
@@ -145,7 +146,7 @@ dialog>button b{display:block}
 </head>
 <body>
 <div id="page">
-<header><h1>BassMan</h1><span class="ver" id="ver"></span><div class="acts"><button id="install" hidden>Install</button><button id="full" hidden>Full screen</button><button id="setBtn">Settings</button></div></header>
+<header><h1>BassMan</h1><button class="ver" id="ver" aria-live="polite" title="Check for a new version"></button><div class="acts"><button id="install" hidden>Install</button><button id="full" hidden>Full screen</button><button id="setBtn">Settings</button></div></header>
 <main id="practice" hidden>
   <div>
     <section>
